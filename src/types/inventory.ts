@@ -205,8 +205,17 @@ export interface StockMovement {
    *
    * A renderer therefore falls back to the type label — never to the raw
    * `reference.id`, which names nothing a human can look up.
+   *
+   * Faktur penjualan rows (`customer_invoice` / `customer_invoice_void`) carry
+   * their invoice number too since 29 Nov 2026, revisions included.
    */
   referenceNo: string | null;
+  /**
+   * The id the document's page answers to when it is not `reference.id` — an
+   * edited faktur's rows carry a revision id no invoice page knows. Link with
+   * `referenceDocumentId ?? reference.id`. Optional: older backends omit it.
+   */
+  referenceDocumentId?: string | null;
 }
 
 /**
@@ -1802,11 +1811,8 @@ export interface StockMovementListQuery {
   /** ISO date string. The backend refuses a `to` that precedes `from`. */
   to?: string;
   /**
-   * Free text over the row's own note and its lot code.
-   *
-   * NOT over the document number: `referenceNo` is resolved forward from
-   * whichever collection the reference type names, and only two of the nine
-   * types carry a number at all today.
+   * Free text over the row's own note, its lot code and the faktur penjualan
+   * number (29 Nov 2026). Other document numbers are not searched yet.
    */
   search?: string;
   /**
