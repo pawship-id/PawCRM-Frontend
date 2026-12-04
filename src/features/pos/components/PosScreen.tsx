@@ -30,6 +30,7 @@ import {
 } from "../promoCart";
 import { usePosShift } from "../hooks/usePosShift";
 import { useShiftTotals } from "../hooks/useShiftTotals";
+import { useTillBranchName } from "../hooks/useTillBranchName";
 import { PosApprovalDialog } from "./PosApprovalDialog";
 import { PosBranchGate } from "./PosBranchGate";
 import { PosBookingActions } from "./PosBookingActions";
@@ -126,6 +127,16 @@ export function PosScreen() {
     error: shiftError,
     refetch,
   } = usePosShift(session?.currentBranchId ?? null, shiftWho);
+  const tillBranchName = useTillBranchName(
+    shift?.branchId ?? session?.currentBranchId ?? null,
+  );
+  const tillDevice = till.state.device;
+  const tillDeviceLabel =
+    tillDevice && (!shift || tillDevice.branchId === shift.branchId)
+      ? tillDevice.name
+        ? `${tillDevice.name} (${tillDevice.code})`
+        : tillDevice.code
+      : null;
   const cart = usePosCart(till.transports);
   /*
     FR-3. Asks nothing until a customer is attached — the banner only exists once
@@ -933,6 +944,8 @@ export function PosScreen() {
           })();
         }}
         offline={offline}
+        branchName={tillBranchName}
+        deviceLabel={tillDeviceLabel}
         statusSlot={
           <>
           <PosReviewLink
