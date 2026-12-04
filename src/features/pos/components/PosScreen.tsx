@@ -1504,6 +1504,9 @@ export function PosScreen() {
           setRechooseBranch(true);
         }}
         onOpenChange={setClosing}
+        onCartSettled={(cartId) => {
+          if (cart.cart?._id === cartId) cart.clear();
+        }}
       />
 
       {/*

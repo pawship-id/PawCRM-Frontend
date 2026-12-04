@@ -289,6 +289,8 @@ export const PERMISSION_CATALOG = {
     "setPrice",
     "claim",
     "recordOwn",
+    /* "Lepas dari keranjang" (4 December 2026) — see the booking detail page. */
+    "releaseCart",
   ],
 
   /**

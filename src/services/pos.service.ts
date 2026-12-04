@@ -88,6 +88,14 @@ export const posService = {
   closeShift: (shiftId: string, input: CloseShiftInput) =>
     apiClient.post<PosShift>(`/pos/shifts/${shiftId}/close`, input),
 
+  /**
+   * GET /pos/shifts/:id/unfinished-carts — this shift's baskets that would be
+   * stranded if it closed now: active or parked, not synced, not empty
+   * (4 December 2026). Tutup Kasir is refused while any is left.
+   */
+  unfinishedCarts: (shiftId: string) =>
+    apiClient.get<PosTransaction[]>(`/pos/shifts/${shiftId}/unfinished-carts`),
+
   /* -------------------------------------------------------- catalogue */
 
   /**

@@ -35,6 +35,7 @@ import {
 import { bookingActorLabel, finishClock } from "../format";
 import { canStartWork, hasCompletedWork, ladderFor } from "../statusFlow";
 import { BookingBelongingsCard } from "./BookingBelongingsCard";
+import { BookingCartHolderCard } from "./BookingCartHolderCard";
 import { BookingHistoryCard } from "./BookingHistoryCard";
 import { BookingNotesCard } from "./BookingNotesCard";
 import { HomeVisitCard } from "./HomeVisitCard";
@@ -174,6 +175,8 @@ export function BookingDetailScreen({ id }: { id: string }) {
       ...next,
       group: next.group ?? prev?.group,
       related: next.related ?? prev?.related,
+      /* Absent (not null) on a mutation's answer — keep what is on screen. */
+      cartHolder: next.cartHolder !== undefined ? next.cartHolder : prev?.cartHolder,
     }));
   }, []);
   /*
@@ -480,12 +483,19 @@ export function BookingDetailScreen({ id }: { id: string }) {
               <BookingStatusBadge status={booking.status} tripLeg={booking.tripLeg} />
               {/* A WORD, NOT A COLOUR (§1.3) — and a claim, so it says who holds it. */}
               <span className="rounded-full bg-tint-neutral px-2 py-0.5 text-xs font-medium text-muted">
-                {booking.pulledToCartAt && !booking.pulledToInvoiceAt
-                  ? booking.posTransactionId
-                    ? "Sudah dibayar"
+                {/* `cartHolder` FIRST (4 December 2026): a booking the till
+                    raised keeps its basket's id while that basket is still
+                    unpaid, so `posTransactionId` alone read it as paid. */}
+                {booking.cartHolder
+                  ? booking.cartHolder.state === "orphan"
+                    ? "Tertahan di keranjang"
                     : "Ada di keranjang"
-                  : (BILLING_LABELS[booking.billingState] ??
-                    booking.billingState)}
+                  : booking.pulledToCartAt && !booking.pulledToInvoiceAt
+                    ? booking.posTransactionId
+                      ? "Sudah dibayar"
+                      : "Ada di keranjang"
+                    : (BILLING_LABELS[booking.billingState] ??
+                      booking.billingState)}
               </span>
             </div>
 
@@ -627,6 +637,9 @@ export function BookingDetailScreen({ id }: { id: string }) {
       </Card>
 
       {error && <Alert variant="error">{error}</Alert>}
+
+      {/* WHICH BASKET HOLDS IT, and "Lepas dari keranjang" (4 December 2026). */}
+      <BookingCartHolderCard booking={booking} onChanged={replaceBooking} />
 
       {booking.cancelReason && (
         <Alert variant="warning">Dibatalkan: {booking.cancelReason}</Alert>
