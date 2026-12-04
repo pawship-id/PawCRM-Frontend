@@ -499,8 +499,12 @@ describe("PosScreen — the till's own settings", () => {
 
     renderWithAuth(<PosScreen />);
 
+    // Behind the shift bar's ⋮ menu since 4 December 2026.
     await user.click(
-      await screen.findByRole("button", { name: "Pengaturan Kasir" }),
+      await screen.findByRole("button", { name: "Menu kasir lainnya" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Pengaturan Kasir" }),
     );
 
     const dialog = await screen.findByRole("dialog");
@@ -673,8 +677,12 @@ describe("PosScreen — closing the till (FR-9)", () => {
   });
 
   const openClose = async (user: ReturnType<typeof userEvent.setup>) => {
+    // Behind the shift bar's ⋮ menu since 4 December 2026.
     await user.click(
-      await screen.findByRole("button", { name: /tutup kasir/i }),
+      await screen.findByRole("button", { name: "Menu kasir lainnya" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: /tutup kasir/i }),
     );
     await screen.findByText("Kas pembukaan");
   };

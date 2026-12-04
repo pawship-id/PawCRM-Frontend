@@ -134,8 +134,9 @@ export function PosScreen() {
   const tillDeviceLabel =
     tillDevice && (!shift || tillDevice.branchId === shift.branchId)
       ? tillDevice.name
-        ? `${tillDevice.name} (${tillDevice.code})`
-        : tillDevice.code
+        ? // "Kasir Depan (K2)", never "Kasir Kasir Depan".
+          `${/^kasir\b/i.test(tillDevice.name) ? "" : "Kasir "}${tillDevice.name} (${tillDevice.code})`
+        : `Kasir ${tillDevice.code}`
       : null;
   const cart = usePosCart(till.transports);
   /*

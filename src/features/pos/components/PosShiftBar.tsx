@@ -1,8 +1,23 @@
 "use client";
 
-import { Receipt, Bookmark, History, Settings, Store } from "lucide-react";
+import {
+  Bookmark,
+  EllipsisVertical,
+  History,
+  LogOut,
+  Receipt,
+  Settings,
+  Store,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Can } from "@/features/permissions";
 import { formatMoney } from "@/utils/decimal";
 import type { PosShift } from "@/types/api";
@@ -54,7 +69,7 @@ function Figure({
     <div>
       <dt className="text-xs opacity-80">{label}</dt>
       {/* tabular-nums so figures do not jitter as they update — ui-rules §5. */}
-      <dd className="text-sm font-semibold tabular-nums">{children}</dd>
+      <dd className="text-sm font-semibold whitespace-nowrap tabular-nums">{children}</dd>
     </div>
   );
 }
@@ -113,29 +128,113 @@ export function PosShiftBar({
 }) {
   return (
     /*
-      TWO SIDES: what the shift IS on the left, what can be DONE to it on the
-      right. They stack on a phone rather than competing for one line — the
-      figures come first because they are read at a glance and the buttons are
-      reached for deliberately.
+      THREE BANDS (4 Des 2026, on request — the old two-sided bar wrapped Tutup
+      Kasir onto a line of its own and squeezed the date onto two):
+      1. which till this is, with what can be DONE to it beside it;
+      2. a rule;
+      3. what the shift IS and HOLDS, four figures in a row (two on a phone).
+      On anything narrower than a wide desktop the buttons drop under the title
+      instead of fighting it for one line.
     */
-    <div className="flex flex-col gap-4 rounded-xl bg-primary px-4 py-3 text-primary-foreground sm:flex-row sm:items-center sm:justify-between">
-      {/*
-        A 2×2 GRID, NOT A ROW OF FOUR. Two columns hold at 360px as readily as at
-        1440, so there is one arrangement to look at rather than a wide one and a
-        narrow one that drift apart. The pairing is also the reading order a
-        cashier wants: what this shift IS on top, what it HOLDS underneath.
-      */}
-      <div className="flex flex-col gap-2">
-      <p className="flex items-center gap-2 text-base font-bold">
-        <Store className="size-4 shrink-0" aria-hidden />
-        <span>
-          {branchName ?? "Cabang"}
+    <div className="flex flex-col gap-3 rounded-xl bg-primary px-4 py-3 text-primary-foreground sm:px-5 sm:py-4">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        {/*
+          THE TITLE NEVER GIVES WAY TO THE BUTTONS. An extra chip ("Perlu
+          dicek") once squeezed the branch down to "Bulo…"; now the button group
+          takes what is left and wraps inside it instead.
+        */}
+        <p className="flex min-w-0 items-center gap-2 xl:shrink-0">
+          <Store className="size-5 shrink-0" aria-hidden />
+          <span className="min-w-0 truncate text-lg font-bold">
+            {branchName ?? "Kasir"}
+          </span>
           {deviceLabel && (
-            <span className="font-semibold opacity-80"> · Kasir {deviceLabel}</span>
+            <span className="shrink-0 rounded-full bg-primary-foreground/15 px-2.5 py-0.5 text-sm font-semibold">
+              {deviceLabel}
+            </span>
           )}
-        </span>
-      </p>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:gap-x-8">
+        </p>
+
+        {/*
+          WRAPPING, NOT SCROLLING, should a phone still run out of room — a
+          horizontally scrolling strip hides whichever button falls off the end.
+        */}
+        <div className="flex flex-wrap items-center gap-2 xl:min-w-0 xl:flex-1 xl:justify-end">
+          {statusSlot}
+
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onOpenHeld}
+          >
+            <Bookmark className="size-4" />
+            Keranjang tersimpan
+            {/* The count is a word beside a number, not a bare dot — §1.3. */}
+            {heldCount > 0 && ` (${heldCount})`}
+          </Button>
+
+          {/*
+            Where a void or a return starts (FR-11). On the bar rather than behind
+            a menu, because it is also how a cashier reprints a receipt somebody
+            lost — which is the most common reason to reach for it.
+          */}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onOpenToday}
+          >
+            <History className="size-4" />
+            Transaksi hari ini
+          </Button>
+
+          {/*
+            THE ⋮ MENU (4 Des 2026, on request — the bar ran too long once
+            "Perlu dicek" joined it). What a cashier reaches for while serving
+            stays on the bar; what is opened once or twice a shift — X-Report,
+            Pengaturan Kasir, Tutup Kasir — lives here.
+
+            Pengaturan Kasir is UNGATED: it changes only this browser. Tutup
+            Kasir is gated on its own: counting the drawer is often a
+            supervisor's job, and a cashier who cannot do it should not be shown
+            an item that will refuse them. X-Report and Tutup Kasir read the
+            server, so they wait while offline.
+          */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="size-9 p-0"
+                aria-label="Menu kasir lainnya"
+              >
+                <EllipsisVertical className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem onSelect={onXReport} disabled={offline}>
+                <Receipt className="size-4" />
+                X-Report
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onSettings}>
+                <Settings className="size-4" />
+                Pengaturan Kasir
+              </DropdownMenuItem>
+              <Can feature="posShifts" action="close">
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onCloseShift} disabled={offline}>
+                  <LogOut className="size-4" />
+                  Tutup Kasir
+                </DropdownMenuItem>
+              </Can>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-primary-foreground/20 pt-3 md:grid-cols-4">
         <Figure label="Shift">{shift.shiftNumber}</Figure>
         <Figure label="Tanggal &amp; Jam Buka">
           {openedAtLabel(shift.openedAt)}
@@ -145,103 +244,16 @@ export function PosShiftBar({
         {/*
           THREE FIGURES, NOT FIVE (decided 27 Agt). FR-9 lists total penjualan and
           jumlah transaksi here too, and both were built — but the X-Report dialog
-          already showed the pair, and four of the bar's five numbers were the
-          same numbers under different names. The bar keeps what a cashier needs
-          WITHOUT stopping: what is in the drawer. The rest is a report, opened
-          deliberately, and that is where it lives now.
+          already showed the pair. The bar keeps what a cashier needs WITHOUT
+          stopping: what is in the drawer.
 
-          READ FROM THE X-REPORT so the bar and Tutup Kasir cannot disagree — a
-          cashier who watches this number all afternoon and is measured against a
-          different one at closing has been set up to fail. Cash only, net of
-          change given and of this shift's cash refunds.
+          READ FROM THE X-REPORT so the bar and Tutup Kasir cannot disagree. Cash
+          only, net of change given and of this shift's cash refunds.
         */}
         <Figure label="Kas masuk">
           {formatMoney(totals?.cashTakings ?? "0")}
         </Figure>
       </dl>
-      </div>
-
-      {/*
-        WRAPPING, NOT SCROLLING. Five actions do not fit one phone line, and a
-        horizontally scrolling strip hides whichever one falls off the end —
-        including Tutup Kasir, which is the one somebody hunts for at closing.
-      */}
-      <div className="flex flex-wrap items-center gap-2">
-        {statusSlot}
-
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={onOpenHeld}
-        >
-          <Bookmark className="size-4" />
-          Keranjang tersimpan
-          {/* The count is a word beside a number, not a bare dot — §1.3. */}
-          {heldCount > 0 && ` (${heldCount})`}
-        </Button>
-
-        {/*
-          Where a void or a return starts (FR-11). On the bar rather than behind
-          a menu, because it is also how a cashier reprints a receipt somebody
-          lost — which is the most common reason to reach for it.
-        */}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={onOpenToday}
-        >
-          <History className="size-4" />
-          Transaksi hari ini
-        </Button>
-
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={onXReport}
-          disabled={offline}
-        >
-          <Receipt className="size-4" />
-          X-Report
-        </Button>
-
-        {/*
-          Pengaturan Kasir (FR-8) — the paper size this DEVICE prints on.
-
-          ICON ONLY, and the only one on the bar that is: everything beside it is
-          part of serving a customer, and this is set up once and then left
-          alone. `size-9` and an `aria-label` rather than a bare icon, so it
-          still clears ui-rules §1.5's 44 px hit area and still has a name.
-
-          UNGATED. It changes nothing on the server and nothing anybody else can
-          see — a permission on it would be a permission to configure your own
-          browser.
-        */}
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="size-9 p-0"
-          aria-label="Pengaturan Kasir"
-          title="Pengaturan Kasir"
-          onClick={onSettings}
-        >
-          <Settings className="size-4" />
-        </Button>
-
-        {/*
-          Gated separately from the rest of the bar: counting the drawer and
-          declaring the variance is often a supervisor's job, and a cashier who
-          cannot do it should not be shown a button that will refuse them.
-        */}
-        <Can feature="posShifts" action="close">
-          <Button type="button" size="sm" onClick={onCloseShift} disabled={offline}>
-            Tutup Kasir
-          </Button>
-        </Can>
-      </div>
     </div>
   );
 }
