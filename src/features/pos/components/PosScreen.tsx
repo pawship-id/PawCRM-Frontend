@@ -73,14 +73,25 @@ import { registerSignOutGuard } from "@/lib/signOutGuards";
  * `/dashboard/pos?stay=<bookingId>&customer=<customerId>`. Read once and wiped
  * from the address bar, so a reload does not pull the stay a second time.
  */
-function readStayLink(): { bookingId: string; customerId: string } | null {
+function readStayLink(): {
+  bookingId: string;
+  customerId: string;
+  kind: "stay" | "booking";
+} | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.search);
-  const bookingId = params.get("stay");
+  /*
+    `stay` from a hotel stay's "Bayar di kasir"; `booking` from "Tagih di
+    kasir" on the grooming board and Hari Ini (4 December 2026). Both are one
+    booking pulled into the basket — only the words around it differ.
+  */
+  const stay = params.get("stay");
+  const booking = params.get("booking");
+  const bookingId = stay ?? booking;
   const customerId = params.get("customer");
   if (!bookingId || !customerId) return null;
   window.history.replaceState(null, "", window.location.pathname);
-  return { bookingId, customerId };
+  return { bookingId, customerId, kind: stay ? "stay" : "booking" };
 }
 
 /** "Tanpa member" on nothing — one shared empty set, so it never re-quotes. */
@@ -351,12 +362,13 @@ export function PosScreen() {
    */
   async function openStayLink(
     found: PosTransaction | null,
-    link: { bookingId: string; customerId: string },
+    link: { bookingId: string; customerId: string; kind: "stay" | "booking" },
   ) {
+    const what = link.kind === "stay" ? "Tagihan hotel" : "Booking";
     if (found && found.items.length > 0) {
       cart.openIfEmpty(found);
       swalToast(
-        "Masih ada keranjang yang belum selesai. Selesaikan atau simpan dulu, lalu tarik booking hotel lewat tombol Booking.",
+        `Masih ada keranjang yang belum selesai. Selesaikan atau simpan dulu, lalu tarik ${link.kind === "stay" ? "booking hotel" : "booking-nya"} lewat tombol Booking.`,
         "error",
         6000,
       );
@@ -368,10 +380,12 @@ export function PosScreen() {
         target = await posService.updateCart(target._id, { customerId: link.customerId });
       }
       cart.open(await posService.pullBookings(target._id, [link.bookingId]));
-      swalToast("Tagihan hotel masuk ke keranjang.");
+      swalToast(`${what} masuk ke keranjang.`);
     } catch (err) {
       swalToast(
-        err instanceof ApiError ? (err.reason ?? err.fullMessage) : "Tagihan hotel belum bisa ditarik. Coba lagi.",
+        err instanceof ApiError
+          ? `${what} belum masuk keranjang: ${err.reason ?? err.fullMessage}`
+          : `${what} belum bisa ditarik. Coba lagi.`,
         "error",
         6000,
       );
@@ -389,18 +403,34 @@ export function PosScreen() {
         cashier carried on with after the connection dropped, and the server's
         copy of it — if there is one — is what the sync will throw away.
       */
+      /*
+        THE LINK IS READ FIRST (4 December 2026). A device basket used to return
+        before it was looked at, so "Tagih di kasir" / "Bayar di kasir" landed on
+        an empty till with no word about the booking. An EMPTY device basket now
+        gives way to the link; one with lines in it is the cashier's work and is
+        kept, with the same warning a server basket gets.
+      */
+      const stayLink = readStayLink();
       const onDevice = localTill ? await localTill.findActive().catch(() => null) : null;
       if (active && onDevice) {
-        cart.openIfEmpty(onDevice);
+        if (!stayLink || onDevice.items.length > 0) {
+          cart.openIfEmpty(onDevice);
+          if (stayLink) await openStayLink(onDevice, stayLink);
+          return;
+        }
+        await localTill?.discard(onDevice._id).catch(() => undefined);
+      }
+      if (offline) {
+        if (stayLink) {
+          swalToast("Tarik booking ke kasir butuh koneksi internet.", "error", 6000);
+        }
         return;
       }
-      if (offline) return;
 
       // Silent. A basket that cannot be recovered is not an error worth a red
       // banner on a till that is otherwise working — the cashier rings it up
       // again, which is what they would do anyway.
       const found = await posService.activeCart().catch(() => null);
-      const stayLink = readStayLink();
       if (!stayLink) {
         if (active && found) cart.openIfEmpty(found);
         return;
@@ -1313,7 +1343,18 @@ export function PosScreen() {
                 return;
               }
 
-              await cart.pullBookings(bookings.map((booking) => booking._id));
+              const refused = await cart.pullBookings(
+                bookings.map((booking) => booking._id),
+              );
+              /*
+                A REFUSED PULL SAYS SO, LOUDLY (4 December 2026). The dialog has
+                already closed, and the only trace used to be a line in the
+                basket panel under a toast claiming success.
+              */
+              if (refused) {
+                swalToast(`Booking belum masuk keranjang: ${refused}`, "error", 6000);
+                return;
+              }
               if (tripIds.length > 0) await cart.addTrips(tripIds);
               /*
                 The bridge re-asks itself — see the effect on `claimedBookings`.

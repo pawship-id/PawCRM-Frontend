@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   BILLING_BADGES,
+  bookingKasirPath,
   BookingSessionSteps,
   BookingStatusActions,
 } from "@/features/booking";
@@ -503,7 +504,7 @@ export function RowBreakdown({ row }: { row: GroomingRow }) {
         {row.billing === "unbilled" && (
           <Can feature="posTransactions" action="create">
             <Button asChild size="sm">
-              <Link href="/dashboard/pos">Tagih di kasir</Link>
+              <Link href={bookingKasirPath(booking)}>Tagih di kasir</Link>
             </Button>
           </Can>
         )}
