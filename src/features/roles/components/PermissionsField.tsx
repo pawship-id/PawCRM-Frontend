@@ -36,6 +36,8 @@ const ACTION_LABELS: Record<string, string> = {
   update: "Ubah",
   delete: "Hapus",
   restore: "Pulihkan",
+  // Only `salesOrders` has it (3 December 2026).
+  invoice: "Jadikan faktur",
 };
 
 const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanize(action);

@@ -23,6 +23,7 @@ import type {
   CreateReturnInput,
   UpdateCartInput,
 } from "@/types/api";
+import type { PosShortage, SalesOrderDetail } from "@/types/salesOrder";
 
 /**
  * The till's calls against /api/pos.
@@ -86,6 +87,14 @@ export const posService = {
    */
   closeShift: (shiftId: string, input: CloseShiftInput) =>
     apiClient.post<PosShift>(`/pos/shifts/${shiftId}/close`, input),
+
+  /**
+   * GET /pos/shifts/:id/unfinished-carts — this shift's baskets that would be
+   * stranded if it closed now: active or parked, not synced, not empty
+   * (4 December 2026). Tutup Kasir is refused while any is left.
+   */
+  unfinishedCarts: (shiftId: string) =>
+    apiClient.get<PosTransaction[]>(`/pos/shifts/${shiftId}/unfinished-carts`),
 
   /* -------------------------------------------------------- catalogue */
 
@@ -237,6 +246,30 @@ export const posService = {
     input: PayInput & { transactionNumber?: string; clientTxnId?: string },
     options: { headers?: Record<string, string> } = {},
   ) => apiClient.post<PosTransaction>(`/pos/transactions/${id}/pay`, input, options),
+
+  /**
+   * GET /pos/transactions/:id/shortages — the products this basket is short
+   * of at the shift's warehouse, against TERSEDIA (fisik − dipesan). Empty
+   * means it can be sold normally; anything else makes it a pesanan (Pesanan,
+   * 3 December 2026). Asked online only — the offline till has no orders.
+   */
+  shortages: (id: string) =>
+    apiClient.get<{ shortages: PosShortage[] }>(
+      `/pos/transactions/${id}/shortages`,
+    ),
+
+  /**
+   * POST /pos/transactions/:id/order — Simpan pesanan: the whole basket
+   * becomes a Pesanan. Every payment line is a DEPOSIT (uang muka, 2106), part
+   * payment and none at all are fine, piutang is not. No stock moves and no
+   * faktur is raised. 400 without a customer or with a non-product line; 409
+   * when the shelf is now sufficient ("bayar sebagai penjualan biasa").
+   */
+  order: (
+    id: string,
+    input: Pick<PayInput, "payments"> & { transactionNumber?: string; clientTxnId?: string },
+    options: { headers?: Record<string, string> } = {},
+  ) => apiClient.post<SalesOrderDetail>(`/pos/transactions/${id}/order`, input, options),
 
   /**
    * GET /pos/customers/:id/credit — how much this customer may still owe (FR-7).

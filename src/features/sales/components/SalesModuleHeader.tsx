@@ -55,6 +55,8 @@ export const SALES_TABS: GatedTab[] = [
     PREFIX-MATCHED: a bill's detail, its print view and one of its payments all
     live under `/invoice`, and every one of them keeps this tab lit.
   */
+  /* Pesanan (3 December 2026) — before Faktur: an order becomes a faktur. */
+  { label: "Pesanan", href: "/dashboard/sales/orders", anyOf: [{ feature: "salesOrders" }] },
   { label: "Faktur", href: "/dashboard/sales/invoice", anyOf: [{ feature: "customerInvoices" }] },
   { label: "E-commerce", href: "/dashboard/ecommerce-sync", anyOf: [{ feature: "ecommerce" }] },
   { label: "Retur", href: "/dashboard/sales/returns", anyOf: [{ feature: "salesReturns" }] },

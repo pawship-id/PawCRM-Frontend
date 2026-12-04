@@ -13,6 +13,7 @@ import {
   summariseNewAnimals,
   summarisePeriod,
   toGroomingRows,
+  type GroomingFilters,
   type GroomingScope,
 } from "@/features/grooming/board";
 import type {
@@ -351,6 +352,45 @@ describe("filters, lens and sort", () => {
     expect(rows.filter((row) => matchesLens(row, "working")).map((row) => row.key)).toEqual([
       "late",
     ]);
+  });
+
+  /* Status faktur (4 December 2026): the same answers as the Faktur column. */
+  it("narrows by status faktur, as the Faktur column reads it", () => {
+    const billed = toGroomingRows(
+      [
+        booking({ _id: "invoiced", status: "completed", pulledToInvoiceAt: "2026-09-13T10:00:00" }),
+        booking({ _id: "cart", status: "completed", pulledToCartAt: "2026-09-13T10:00:00" }),
+        booking({
+          _id: "paid",
+          status: "completed",
+          pulledToCartAt: "2026-09-13T10:00:00",
+          posTransactionId: "pos-1",
+        }),
+        booking({ _id: "unbilled", status: "completed" }),
+        booking({ _id: "upcoming", status: "confirmed" }),
+      ],
+      scope,
+    );
+    const keys = (billings: GroomingFilters["billings"]) =>
+      billed
+        .filter((row) => matchesFilters(row, { ...DEFAULT_FILTERS, billings }))
+        .map((row) => row.key);
+
+    expect(keys(["unbilled"])).toEqual(["unbilled"]);
+    expect(keys(["in_cart", "paid"])).toEqual(["cart", "paid"]);
+    expect(keys(["invoiced"])).toEqual(["invoiced"]);
+    expect(keys(["not_due"])).toEqual(["upcoming"]);
+    expect(keys([])).toHaveLength(5);
+    expect(countFilters({ ...DEFAULT_FILTERS, billings: ["paid"] })).toBe(1);
+  });
+
+  /* A filter stored before the field existed has no `billings` at all. */
+  it("treats a stored filter without status faktur as no filter", () => {
+    const old = { ...DEFAULT_FILTERS } as Partial<GroomingFilters>;
+    delete old.billings;
+
+    expect(countFilters(old as GroomingFilters)).toBe(0);
+    expect(rows.every((row) => matchesFilters(row, old as GroomingFilters))).toBe(true);
   });
 
   it("orders by schedule by default, and by value either way", () => {

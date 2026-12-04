@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ConfirmDialog, Spinner } from "@/components";
 import { posService } from "@/services/pos.service";
 import { swalToast } from "@/lib/swal";
+import { formatMoney } from "@/utils/decimal";
 import { ApiError } from "@/services/api-error";
 import type {
   Pet,
@@ -29,6 +30,7 @@ import {
 } from "../promoCart";
 import { usePosShift } from "../hooks/usePosShift";
 import { useShiftTotals } from "../hooks/useShiftTotals";
+import { useTillBranchName } from "../hooks/useTillBranchName";
 import { PosApprovalDialog } from "./PosApprovalDialog";
 import { PosBranchGate } from "./PosBranchGate";
 import { PosBookingActions } from "./PosBookingActions";
@@ -59,11 +61,27 @@ import { PosOfflineStatus } from "./PosOfflineStatus";
 import { PosReviewLink } from "./PosReviewLink";
 import { useOfflineTill } from "../offline/useOfflineTill";
 import { isLocalId } from "../offline/ids";
-import { payOnline, reservationOf } from "../offline/devicePay";
+import { payOnline, releaseReservation, reservationOf } from "../offline/devicePay";
+import { notOrderableReason, usePosShortages } from "../hooks/usePosShortages";
 import { unsentFor } from "../offline/queue";
 import { syncNow } from "../offline/sync";
 import { isOfflineSaleId } from "../offline/tillApi";
 import { registerSignOutGuard } from "@/lib/signOutGuards";
+
+/**
+ * "Bayar di kasir" from a hotel stay (21 November 2026, PLAN-Hotel-V1.md §4.3):
+ * `/dashboard/pos?stay=<bookingId>&customer=<customerId>`. Read once and wiped
+ * from the address bar, so a reload does not pull the stay a second time.
+ */
+function readStayLink(): { bookingId: string; customerId: string } | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search);
+  const bookingId = params.get("stay");
+  const customerId = params.get("customer");
+  if (!bookingId || !customerId) return null;
+  window.history.replaceState(null, "", window.location.pathname);
+  return { bookingId, customerId };
+}
 
 /** "Tanpa member" on nothing — one shared empty set, so it never re-quotes. */
 const NO_KEYS: ReadonlySet<string> = new Set();
@@ -109,6 +127,16 @@ export function PosScreen() {
     error: shiftError,
     refetch,
   } = usePosShift(session?.currentBranchId ?? null, shiftWho);
+  const tillBranchName = useTillBranchName(
+    shift?.branchId ?? session?.currentBranchId ?? null,
+  );
+  const tillDevice = till.state.device;
+  const tillDeviceLabel =
+    tillDevice && (!shift || tillDevice.branchId === shift.branchId)
+      ? tillDevice.name
+        ? `${tillDevice.name} (${tillDevice.code})`
+        : tillDevice.code
+      : null;
   const cart = usePosCart(till.transports);
   /*
     FR-3. Asks nothing until a customer is attached — the banner only exists once
@@ -276,6 +304,17 @@ export function PosScreen() {
     if (shift?._id && tillOnline) void refreshSnapshot();
   }, [shift?._id, tillOnline, refreshSnapshot]);
 
+  /*
+    PESANAN (3 December 2026): which products this basket is short of. Online
+    only — the offline till has no orders and keeps today's behaviour.
+  */
+  const orderCheck = usePosShortages(cart.cart, !offline && tillOnline);
+  const orderMode =
+    !offline &&
+    cart.cart !== null &&
+    !isLocalId(cart.cart._id) &&
+    orderCheck.shortages.length > 0;
+
   // The payment dialog's channel list, fetched while the cashier is still
   // ringing items up so "Bayar" opens without a spinner (tillChannels.ts).
   useEffect(() => {
@@ -304,6 +343,40 @@ export function PosScreen() {
    * replacing it with what the server remembered would be this recovery causing
    * exactly the loss it exists to prevent.
    */
+  /**
+   * Pulls a hotel stay's unbilled part into the basket. A basket the cashier
+   * left with something already in it is THEIR work: it is opened as it was and
+   * the stay waits, rather than being mixed into somebody else's sale.
+   */
+  async function openStayLink(
+    found: PosTransaction | null,
+    link: { bookingId: string; customerId: string },
+  ) {
+    if (found && found.items.length > 0) {
+      cart.openIfEmpty(found);
+      swalToast(
+        "Masih ada keranjang yang belum selesai. Selesaikan atau simpan dulu, lalu tarik booking hotel lewat tombol Booking.",
+        "error",
+        6000,
+      );
+      return;
+    }
+    try {
+      let target = found ?? (await posService.createCart({ customerId: link.customerId }));
+      if (target.customer?._id !== link.customerId) {
+        target = await posService.updateCart(target._id, { customerId: link.customerId });
+      }
+      cart.open(await posService.pullBookings(target._id, [link.bookingId]));
+      swalToast("Tagihan hotel masuk ke keranjang.");
+    } catch (err) {
+      swalToast(
+        err instanceof ApiError ? (err.reason ?? err.fullMessage) : "Tagihan hotel belum bisa ditarik. Coba lagi.",
+        "error",
+        6000,
+      );
+    }
+  }
+
   useEffect(() => {
     if (!shift) return;
 
@@ -326,7 +399,12 @@ export function PosScreen() {
       // banner on a till that is otherwise working — the cashier rings it up
       // again, which is what they would do anyway.
       const found = await posService.activeCart().catch(() => null);
-      if (active && found) cart.openIfEmpty(found);
+      const stayLink = readStayLink();
+      if (!stayLink) {
+        if (active && found) cart.openIfEmpty(found);
+        return;
+      }
+      if (active) await openStayLink(found, stayLink);
     })();
 
     return () => {
@@ -866,6 +944,8 @@ export function PosScreen() {
           })();
         }}
         offline={offline}
+        branchName={tillBranchName}
+        deviceLabel={tillDeviceLabel}
         statusSlot={
           <>
           <PosReviewLink
@@ -966,9 +1046,20 @@ export function PosScreen() {
               </>
             ) : null
           }
+          shortages={offline ? [] : orderCheck.shortages}
           onHold={() => void hold()}
           onCheckout={() => {
             setNotice(null);
+            /*
+              A PESANAN NEEDS A CUSTOMER AND GOODS ONLY (BO). Said here, before
+              the dialog opens, so nobody types a deposit the server refuses.
+            */
+            const blocked =
+              orderMode && cart.cart ? notOrderableReason(cart.cart) : null;
+            if (blocked) {
+              swalToast(blocked, "error", 6000);
+              return;
+            }
             setPaying(true);
           }}
         />
@@ -1053,6 +1144,30 @@ export function PosScreen() {
                   localTill.pay(cart.cart as PosTransaction, input, reservationOf(cart.cart!._id))
               : undefined
           }
+          orderMode={orderMode}
+          shortages={orderCheck.shortages}
+          onOrderRequired={orderCheck.adopt}
+          onOrderStale={orderCheck.refresh}
+          onOrdered={(order) => {
+            setPaying(false);
+            /*
+              THE TILL STARTS OVER, as after a paid sale — but no struk: no
+              sale was made and no faktur raised yet.
+            */
+            const deposit = Number(order.depositAmount ?? "0");
+            swalToast(
+              deposit > 0
+                ? `Pesanan ${order.orderNumber} dibuat. Uang muka ${formatMoney(order.depositAmount)} tercatat — faktur belum dibuat.`
+                : `Pesanan ${order.orderNumber} dibuat tanpa uang muka — faktur belum dibuat.`,
+              "success",
+              6000,
+            );
+            if (cart.cart) releaseReservation(cart.cart._id);
+            cart.clear();
+            void loadHeld();
+            // The shift bar and the day's list both just went stale (FR-9).
+            setSalesVersion((version) => version + 1);
+          }}
           onPaid={(sale) => {
             setPaying(false);
             /*
@@ -1402,6 +1517,9 @@ export function PosScreen() {
           setRechooseBranch(true);
         }}
         onOpenChange={setClosing}
+        onCartSettled={(cartId) => {
+          if (cart.cart?._id === cartId) cart.clear();
+        }}
       />
 
       {/*

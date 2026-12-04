@@ -37,6 +37,9 @@ const JOURNAL_ROLE: Record<string, string> = {
   "invoice_cogs:false": "HPP",
   "invoice:true": "Pembalik penerbitan",
   "invoice_cogs:true": "Pembalik HPP",
+  // A Pesanan's deposit applied to this faktur (3 December 2026).
+  "deposit_applied:false": "Uang muka dipakai",
+  "deposit_applied:true": "Pembalik uang muka",
   // A till-born invoice's entries belong to the SALE — see `belongsToSale`.
   "pos:false": "Penjualan kasir",
   "pos_cogs:false": "HPP kasir",

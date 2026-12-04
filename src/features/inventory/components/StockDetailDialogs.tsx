@@ -193,7 +193,12 @@ export function MovementDetailDialog({
   const positive = movement ? (toMinor(movement.qty) ?? 0n) > 0n : true;
   const lot = movement ? lotOf(movement, batch) : null;
   const href = movement
-    ? referenceHref(movement.reference.type, movement.reference.id)
+    ? referenceHref(
+        movement.reference.type,
+        // An edited faktur's rows name a revision id; the page wants the
+        // invoice's own (29 Nov 2026).
+        movement.referenceDocumentId ?? movement.reference.id,
+      )
     : null;
   const value =
     movement && movement.hppAtTime

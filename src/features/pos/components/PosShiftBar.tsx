@@ -1,6 +1,6 @@
 "use client";
 
-import { Receipt, Bookmark, History, Settings } from "lucide-react";
+import { Receipt, Bookmark, History, Settings, Store } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Can } from "@/features/permissions";
@@ -83,7 +83,16 @@ export function PosShiftBar({
   onCloseShift,
   offline = false,
   statusSlot,
+  branchName = null,
+  deviceLabel = null,
 }: {
+  /**
+   * WHICH TILL THIS IS (4 Des 2026, on request): the branch the shift is booked
+   * to and, when this browser is a registered till, its name/code — so a cashier
+   * never has to guess which shop's drawer is open.
+   */
+  branchName?: string | null;
+  deviceLabel?: string | null;
   /**
    * POS OFFLINE MODE (19 October 2026): selling from the device. X-Report and
    * Tutup Kasir read the server, so they wait; the day's list opens on the
@@ -116,6 +125,16 @@ export function PosShiftBar({
         narrow one that drift apart. The pairing is also the reading order a
         cashier wants: what this shift IS on top, what it HOLDS underneath.
       */}
+      <div className="flex flex-col gap-2">
+      <p className="flex items-center gap-2 text-base font-bold">
+        <Store className="size-4 shrink-0" aria-hidden />
+        <span>
+          {branchName ?? "Cabang"}
+          {deviceLabel && (
+            <span className="font-semibold opacity-80"> · Kasir {deviceLabel}</span>
+          )}
+        </span>
+      </p>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:gap-x-8">
         <Figure label="Shift">{shift.shiftNumber}</Figure>
         <Figure label="Tanggal &amp; Jam Buka">
@@ -140,6 +159,7 @@ export function PosShiftBar({
           {formatMoney(totals?.cashTakings ?? "0")}
         </Figure>
       </dl>
+      </div>
 
       {/*
         WRAPPING, NOT SCROLLING. Five actions do not fit one phone line, and a

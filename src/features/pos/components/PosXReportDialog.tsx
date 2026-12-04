@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { posService } from "@/services/pos.service";
-import { formatMoney } from "@/utils/decimal";
+import { formatMoney, isPositive, subtractDecimals } from "@/utils/decimal";
 import type { PosXReport } from "@/types/api";
 
 /**
@@ -97,10 +97,21 @@ export function PosXReportDialog({
                 net. Gross stays on its own line so a smaller figure can always
                 be traced, and the return line is only drawn when there was one.
               */}
+              {/*
+                UANG MUKA PESANAN IS NOT A SALE (3 December 2026). The server's
+                `takings` counts it (it is money through a channel); gross here
+                leaves it out so gross − retur still equals `netSales`, and the
+                deposit gets its own line below.
+              */}
               <div className="flex justify-between">
                 <dt className="text-muted">Penjualan kotor</dt>
                 <dd className="tabular-nums text-foreground">
-                  {formatMoney(report.totals.takings)}
+                  {formatMoney(
+                    subtractDecimals(
+                      report.totals.takings,
+                      report.orderDeposits?.total ?? "0",
+                    ),
+                  )}
                 </dd>
               </div>
               {Number(report.refunds.total ?? 0) > 0 && (
@@ -119,6 +130,16 @@ export function PosXReportDialog({
                   {formatMoney(report.totals.netSales ?? report.totals.takings)}
                 </dd>
               </div>
+              {report.orderDeposits && isPositive(report.orderDeposits.total) && (
+                <div className="flex justify-between">
+                  <dt className="text-muted">
+                    Uang muka pesanan ({report.orderDeposits.count})
+                  </dt>
+                  <dd className="tabular-nums text-foreground">
+                    {formatMoney(report.orderDeposits.total)}
+                  </dd>
+                </div>
+              )}
             </dl>
 
             <div>

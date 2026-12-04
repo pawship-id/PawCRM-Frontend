@@ -169,8 +169,14 @@ export function ShiftPaymentReport({ data }: { data: ShiftReportData }) {
       <section className="mt-6 space-y-4 text-xs">
         <dl className="space-y-1">
           <Line label="Transaksi">{report.transactionCount}</Line>
+          {/* Uang muka pesanan is not a sale — see PosXReportDialog. */}
           <Line label="Penjualan kotor">
-            {formatMoney(report.totals.takings)}
+            {formatMoney(
+              subtractDecimals(
+                report.totals.takings,
+                report.orderDeposits?.total ?? "0",
+              ),
+            )}
           </Line>
           {isPositive(report.refunds.total ?? "0") && (
             <Line label={`Retur (${report.refunds.returnCount ?? 0})`}>
@@ -180,6 +186,11 @@ export function ShiftPaymentReport({ data }: { data: ShiftReportData }) {
           <Line label="Penjualan bersih" bold>
             {formatMoney(report.totals.netSales ?? report.totals.takings)}
           </Line>
+          {report.orderDeposits && isPositive(report.orderDeposits.total) && (
+            <Line label={`Uang muka pesanan (${report.orderDeposits.count})`}>
+              {formatMoney(report.orderDeposits.total)}
+            </Line>
+          )}
         </dl>
 
         <div>

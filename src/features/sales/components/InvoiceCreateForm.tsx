@@ -114,6 +114,12 @@ import { InvoiceAddItemsDialog } from "./InvoiceAddItemsDialog";
 import { InvoiceAddonPicker } from "./InvoiceAddonPicker";
 import { InvoiceBarcodeScan } from "./InvoiceBarcodeScan";
 import { InvoiceBookingPanel } from "./InvoiceBookingPanel";
+import {
+  InvoiceChargeAdd,
+  InvoiceChargeRow,
+  InvoiceLineDiscount,
+  InvoiceLineQty,
+} from "./InvoiceLineInputs";
 import { InvoiceLineVariant } from "./InvoiceLineVariant";
 import { InvoiceLotDialog, type InvoiceLotShare } from "./InvoiceLotDialog";
 import { InvoicePackagePicker } from "./InvoicePackagePicker";
@@ -1141,28 +1147,35 @@ export function InvoiceCreateForm() {
     const onHand = lineStock.qtyAt(line.refId, warehouseId);
     if (onHand === null) return null;
 
-    const have = toMinor(onHand) ?? BigInt(0);
-    const label = `Stok ${formatQty(onHand)}`;
+    /*
+      "Tersedia n · kurang n", the same words as the till and Penjualan ›
+      Pesanan (BO, 4 December 2026). Tersedia never reads below 0, and
+      `kurang` is what this line still needs on top of it.
+    */
+    const raw = toMinor(onHand) ?? BigInt(0);
+    const have = raw > BigInt(0) ? raw : BigInt(0);
+    const wanted = toMinor(line.qty) ?? BigInt(0);
+    const available = `Tersedia ${formatQty(raw > BigInt(0) ? onHand : "0")}`;
 
-    if (have <= BigInt(0)) {
+    if (have < wanted) {
+      const missing = formatQty(toDecimalString(wanted - have));
       // `danger-ink`, not `danger`: 13 px text needs the 6.37:1 one (§13).
       return (
-        <span className="block text-xs font-semibold text-danger-ink">
-          {label}
-        </span>
-      );
-    }
-
-    if (have < (toMinor(line.qty) ?? BigInt(0))) {
-      return (
-        <span className="block text-xs font-semibold text-warning">
-          {`${label} — kurang`}
+        <span className="block text-xs font-semibold tabular-nums text-danger-ink">
+          {`${available} · kurang ${missing}`}
         </span>
       );
     }
 
     return (
-      <span className="block text-xs font-semibold text-success">{label}</span>
+      <span
+        className={cn(
+          "block text-xs font-semibold tabular-nums",
+          have > BigInt(0) ? "text-success" : "text-danger-ink",
+        )}
+      >
+        {available}
+      </span>
     );
   }
 
@@ -3295,13 +3308,10 @@ export function InvoiceCreateForm() {
                                  two cards, not a quantity. */
                               <span className="block px-3 text-sm tabular-nums">1</span>
                             ) : (
-                              <Input
-                                aria-label={`Jumlah ${line.name}`}
+                              <InvoiceLineQty
+                                name={line.name}
                                 value={line.qty}
-                                inputMode="decimal"
-                                onChange={(event) =>
-                                  patchLine(index, { qty: event.target.value })
-                                }
+                                onChange={(qty) => patchLine(index, { qty })}
                                 disabled={saving}
                               />
                             )}
@@ -3319,35 +3329,18 @@ export function InvoiceCreateForm() {
                               control, or the discount they just entered is one
                               they can never take back off.
                             */}
-                            <div className="flex gap-1">
-                              <select
-                                aria-label={`Jenis diskon ${line.name}`}
-                                className="h-9 w-16 shrink-0 rounded-md border border-border bg-surface px-2 text-sm"
-                                value={line.discountMode}
-                                onChange={(event) =>
-                                  patchLine(index, {
-                                    discountMode: event.target
-                                      .value as InvoiceDiscountMode,
-                                  })
-                                }
-                                disabled={saving || lineFullyDiscounted(index)}
-                              >
-                                <option value="percent">%</option>
-                                <option value="amount">Rp</option>
-                              </select>
-                              <Input
-                                aria-label={`Diskon ${line.name}`}
-                                value={line.discountValue}
-                                inputMode="decimal"
-                                placeholder="0"
-                                onChange={(event) =>
-                                  patchLine(index, {
-                                    discountValue: event.target.value,
-                                  })
-                                }
-                                disabled={saving || lineFullyDiscounted(index)}
-                              />
-                            </div>
+                            <InvoiceLineDiscount
+                              name={line.name}
+                              mode={line.discountMode}
+                              value={line.discountValue}
+                              onModeChange={(discountMode) =>
+                                patchLine(index, { discountMode })
+                              }
+                              onValueChange={(discountValue) =>
+                                patchLine(index, { discountValue })
+                              }
+                              disabled={saving || lineFullyDiscounted(index)}
+                            />
                             {/* OFFSET PAST THE BOOKING LINES, which the preview
                               prices first — the server's order. Reading
                               `[index]` put a booking's figures on the first
@@ -3599,71 +3592,31 @@ export function InvoiceCreateForm() {
                 after everything above".
               */}
               {charges.map((charge, index) => (
-                <div key={charge.key}>
-                  <dt className="sr-only">{`Biaya lain ${index + 1}`}</dt>
-                  <dd className="flex items-center gap-1">
-                    <Input
-                      aria-label={`Nama biaya ${index + 1}`}
-                      placeholder="Ongkos kirim"
-                      className="h-9 flex-1"
-                      value={charge.label}
-                      onChange={(event) =>
-                        patchCharge(charge.key, { label: event.target.value })
-                      }
-                      disabled={saving}
-                    />
-                    <Input
-                      aria-label={`Nominal biaya ${index + 1}`}
-                      placeholder="10000"
-                      inputMode="numeric"
-                      className="h-9 w-28 text-right tabular-nums"
-                      value={charge.amount}
-                      onChange={(event) =>
-                        patchCharge(charge.key, {
-                          /* DIGITS ONLY. In Indonesian "10.000" is ten
-                             thousand; kept as typed it would be read as ten. */
-                          amount: event.target.value.replace(/\D/g, ""),
-                        })
-                      }
-                      disabled={saving}
-                    />
-                    <UIButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Hapus biaya lain ${index + 1}`}
-                      onClick={() =>
-                        setCharges((current) =>
-                          current.filter((one) => one.key !== charge.key),
-                        )
-                      }
-                      disabled={saving}
-                    >
-                      <Trash2 className="size-4 text-danger" />
-                    </UIButton>
-                  </dd>
-                </div>
+                <InvoiceChargeRow
+                  key={charge.key}
+                  index={index}
+                  label={charge.label}
+                  amount={charge.amount}
+                  disabled={saving}
+                  onLabelChange={(label) => patchCharge(charge.key, { label })}
+                  onAmountChange={(amount) => patchCharge(charge.key, { amount })}
+                  onRemove={() =>
+                    setCharges((current) =>
+                      current.filter((one) => one.key !== charge.key),
+                    )
+                  }
+                />
               ))}
 
-              <div className="flex justify-end">
-                <dt className="sr-only">Biaya lain</dt>
-                <dd>
-                  <UIButton
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                      setCharges((current) => [
-                        ...current,
-                        { key: nextLineKey(), label: "", amount: "" },
-                      ])
-                    }
-                    disabled={saving}
-                  >
-                    + Tambah biaya lain
-                  </UIButton>
-                </dd>
-              </div>
+              <InvoiceChargeAdd
+                disabled={saving}
+                onAdd={() =>
+                  setCharges((current) => [
+                    ...current,
+                    { key: nextLineKey(), label: "", amount: "" },
+                  ])
+                }
+              />
 
               {/* UNDER BIAYA LAIN, where the owner asked for it (1 October
                   2026) — the one thing on this recap that takes money OFF the

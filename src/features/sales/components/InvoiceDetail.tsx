@@ -271,6 +271,16 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
               {customerLabel(invoice)} · {invoice.branchName ?? "—"} ·
             </span>
             <InvoiceSourceBadge source={invoice.source} />
+            {/* Made from a Pesanan by "Jadikan faktur" (3 December 2026). */}
+            {invoice.salesOrderId && invoice.salesOrderNumber ? (
+              <Link
+                href={`/dashboard/sales/orders/${invoice.salesOrderId}`}
+                className="inline-flex min-h-6 items-center rounded-full bg-tint-info px-2 py-0.5 text-xs font-medium text-info underline-offset-2 transition hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                Dari pesanan{" "}
+                <span className="ml-1 tabular-nums">{invoice.salesOrderNumber}</span>
+              </Link>
+            ) : null}
           </span>
         </PageHeading>
 
@@ -449,6 +459,16 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
                     ? "Kasir"
                     : "Manual"}
               </Field>
+              {invoice.salesOrderId && invoice.salesOrderNumber ? (
+                <Field label="Pesanan">
+                  <Link
+                    href={`/dashboard/sales/orders/${invoice.salesOrderId}`}
+                    className="tabular-nums text-primary underline"
+                  >
+                    {invoice.salesOrderNumber}
+                  </Link>
+                </Field>
+              ) : null}
               {invoice.externalRef?.orderNo ? (
                 <Field label="No. referensi">
                   <span className="tabular-nums">{invoice.externalRef.orderNo}</span>
@@ -534,7 +554,13 @@ export function InvoiceDetail({ invoiceId }: { invoiceId: string }) {
             before then, whose counter money never became rows.
           */}
           {!(invoice.posSettlement && payments.length === 0 && settled) && (
-            <InvoicePaymentTimeline invoiceId={invoiceId} payments={payments} />
+            <InvoicePaymentTimeline
+              invoiceId={invoiceId}
+              payments={payments}
+              depositApplied={invoice.depositApplied}
+              salesOrderId={invoice.salesOrderId}
+              salesOrderNumber={invoice.salesOrderNumber}
+            />
           )}
 
           {/*
