@@ -908,7 +908,15 @@ export interface ResolvedProductFields {
 /** One warehouse's quantity of one product. `qty` is a decimal string. */
 export interface ProductStockRow {
   warehouseId: string;
+  /** FISIK — what is on the shelf. */
   qty: string;
+  /**
+   * DIPESAN — held by open Pesanan (3 December 2026). Optional: only the
+   * product reads that attach reservations send it; absent means none.
+   */
+  reserved?: string;
+  /** TERSEDIA = qty − reserved. May be negative. Absent = `qty`. */
+  available?: string;
 }
 
 /** GET /api/products/stock — one product's on-hand rows, by id. */

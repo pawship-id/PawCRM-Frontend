@@ -46,6 +46,8 @@ export const CASH_TRANSACTION_KINDS: CashTransactionKind[] = [
   "expense",
   "pos_refund",
   "membership_refund",
+  "order_deposit",
+  "order_deposit_refund",
 ];
 
 export const KIND_LABEL: Record<CashTransactionKind, string> = {
@@ -56,6 +58,8 @@ export const KIND_LABEL: Record<CashTransactionKind, string> = {
   other_income: "Pemasukan lain",
   pos_refund: "Refund retur",
   membership_refund: "Refund membership",
+  order_deposit: "Uang muka pesanan",
+  order_deposit_refund: "Pengembalian uang muka",
 };
 
 /** What a row is called when all it did was move money between own accounts. */
@@ -106,6 +110,8 @@ const SOURCES = {
   purchase: { label: "Pembelian", kinds: ["supplier_payment"] },
   return: { label: "Retur", kinds: ["pos_refund", "membership_refund"] },
   commission: { label: "Komisi", kinds: ["commission_payment"] },
+  // A Pesanan's deposit and its refund (3 December 2026).
+  order: { label: "Pesanan", kinds: ["order_deposit", "order_deposit_refund"] },
   transfer: { label: "Transfer", kinds: [] },
 } as const satisfies Record<
   string,
@@ -190,6 +196,7 @@ export const DOCUMENT_TYPE_LABEL: Record<CashTransactionDocumentType, string> = 
   purchase_invoice: "Faktur supplier",
   pos_return: "Retur kasir",
   pet_membership: "Kartu membership",
+  sales_order: "Pesanan",
 };
 
 /** Where a document opens. A till return has no page of its own yet. */
@@ -204,6 +211,9 @@ export function documentHref(
   }
   if (document.type === "pet_membership") {
     return `/dashboard/promotion/membership/member/${document.id}`;
+  }
+  if (document.type === "sales_order") {
+    return `/dashboard/sales/orders/${document.id}`;
   }
   return null;
 }
@@ -287,8 +297,22 @@ export function lockedReason(transaction: CashTransaction): string | null {
   if (transaction.kind === "membership_refund") {
     return "Refund membership menutup kartunya, jadi tidak bisa diubah dari sini.";
   }
+  if (isOrderDepositKind(transaction.kind)) {
+    return ORDER_DEPOSIT_NOTE;
+  }
   return null;
 }
+
+/**
+ * A Pesanan's deposit or its refund (3 December 2026) — owned by the order; the
+ * server refuses an edit or a cancel from Keuangan.
+ */
+export function isOrderDepositKind(kind: CashTransactionKind): boolean {
+  return kind === "order_deposit" || kind === "order_deposit_refund";
+}
+
+export const ORDER_DEPOSIT_NOTE =
+  "Dikelola dari Pesanan — uang muka diterima atau dikembalikan dari halaman pesanannya.";
 
 /** What a closed till shift's payment says instead of offering Ubah. */
 export const DRAWER_CLOSED_NOTE =

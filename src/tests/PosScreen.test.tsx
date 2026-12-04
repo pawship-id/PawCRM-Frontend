@@ -1365,10 +1365,10 @@ describe("PosVariantDialog — stock per variant", () => {
 
     await openPicker(user);
 
-    expect(screen.getByText("4 tersisa")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 4")).toBeInTheDocument();
   });
 
-  it("says Habis, not just a colour", async () => {
+  it("says Tersedia 0, not just a colour", async () => {
     const user = userEvent.setup();
     renderWithAuth(<PosScreen />);
 
@@ -1376,7 +1376,7 @@ describe("PosVariantDialog — stock per variant", () => {
 
     // ui-rules §1.3 — a badge is legible to somebody who cannot tell the tints
     // apart.
-    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 0")).toBeInTheDocument();
   });
 
   /*
@@ -1418,7 +1418,7 @@ describe("PosVariantDialog — stock per variant", () => {
     );
     await screen.findByText("Kalung — L");
 
-    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 0")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /tambah kalung — l/i }),
     ).toBeEnabled();

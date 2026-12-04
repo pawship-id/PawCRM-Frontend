@@ -154,7 +154,18 @@ function receivablesColumns({
     {
       id: "source",
       header: "Sumber",
-      cell: (invoice) => <InvoiceSourceBadge source={invoice.source} />,
+      cell: (invoice) => (
+        <>
+          <InvoiceSourceBadge source={invoice.source} />
+          {/* Made from a Pesanan (3 December 2026). */}
+          {invoice.salesOrderNumber ? (
+            <span className="mt-1 block text-xs text-muted">
+              Dari pesanan{" "}
+              <span className="tabular-nums">{invoice.salesOrderNumber}</span>
+            </span>
+          ) : null}
+        </>
+      ),
     },
     {
       id: "status",

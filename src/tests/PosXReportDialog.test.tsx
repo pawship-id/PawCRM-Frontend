@@ -66,4 +66,38 @@ describe("PosXReportDialog — the way a till report reads", () => {
     await screen.findByText("Penjualan kotor");
     expect(screen.queryByText(/^Retur \(/)).toBeNull();
   });
+
+  /* PESANAN: a deposit is money in the drawer, not a sale. */
+  it("shows uang muka pesanan on its own line, outside penjualan", async () => {
+    (posService.xReport as jest.Mock).mockResolvedValue(
+      report({
+        refunds: { count: 0, cashRefunds: "0.0000", total: "0.0000" },
+        orderDeposits: { count: 2, total: "50000.0000" },
+        totals: {
+          takings: "300000.0000",
+          netSales: "250000.0000",
+          cashTakings: "300000.0000",
+          expectedCash: "800000.0000",
+        },
+      }),
+    );
+
+    render(<PosXReportDialog shiftId="s1" onOpenChange={jest.fn()} />);
+
+    expect(await screen.findByText("Uang muka pesanan (2)")).toBeInTheDocument();
+    // Gross leaves the deposit out, so gross − retur still equals net.
+    const gross = screen.getByText("Penjualan kotor").nextElementSibling;
+    expect(gross?.textContent).toMatch(/250\.000/);
+  });
+
+  it("draws no deposit line when no pesanan took money", async () => {
+    (posService.xReport as jest.Mock).mockResolvedValue(
+      report({ orderDeposits: { count: 0, total: "0.0000" } }),
+    );
+
+    render(<PosXReportDialog shiftId="s1" onOpenChange={jest.fn()} />);
+
+    await screen.findByText("Penjualan kotor");
+    expect(screen.queryByText(/Uang muka pesanan/)).toBeNull();
+  });
 });

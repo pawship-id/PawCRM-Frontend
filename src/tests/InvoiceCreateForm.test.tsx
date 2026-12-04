@@ -1609,7 +1609,7 @@ describe("stock under a product line", () => {
     await fillMinimal();
 
     expect(
-      await within(productRow()).findByText("Stok 10"),
+      await within(productRow()).findByText("Tersedia 10"),
     ).toBeInTheDocument();
     expect(productService.stock).toHaveBeenCalledWith(["p1"]);
   });
@@ -1632,7 +1632,7 @@ describe("stock under a product line", () => {
     await userEvent.type(screen.getByLabelText(/^Jumlah Kalung Nylon$/i), "12");
 
     expect(
-      await within(productRow()).findByText("Stok 10 — kurang"),
+      await within(productRow()).findByText("Tersedia 10 · kurang 2"),
     ).toBeInTheDocument();
   });
 
@@ -1645,12 +1645,12 @@ describe("stock under a product line", () => {
     await pick(/^Gudang$/i, /^Gudang Pusat$/);
     await addItem(/Kalung Nylon/);
     expect(
-      await within(productRow()).findByText("Stok 10"),
+      await within(productRow()).findByText("Tersedia 10"),
     ).toBeInTheDocument();
 
     await pick(/^Gudang$/i, /Gudang Pusat Bersama/);
 
-    expect(within(productRow()).getByText("Stok 0")).toBeInTheDocument();
+    expect(within(productRow()).getByText("Tersedia 0 · kurang 1")).toBeInTheDocument();
     expect(productService.stock).toHaveBeenCalledTimes(1);
   });
 });

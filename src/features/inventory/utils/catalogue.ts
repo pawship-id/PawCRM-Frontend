@@ -1,4 +1,4 @@
-import { sumDecimals } from "@/utils/decimal";
+import { sumDecimals, toMinor } from "@/utils/decimal";
 import type { Product, ProductStockRow, VariantAxis } from "@/types/inventory";
 
 /**
@@ -58,6 +58,35 @@ export function qtyIn(
   scope: WarehouseScope,
 ): string {
   return sumDecimals(rowsInScope(rows, scope).map((row) => row.qty));
+}
+
+/**
+ * FISIK · DIPESAN · TERSEDIA across a scope (Pesanan, 3 December 2026).
+ *
+ * `qty` is fisik; `reserved` is what open customer orders hold; `available` is
+ * fisik − dipesan and may be negative. A row from a read that attaches no
+ * reservations carries neither, and reads as nothing reserved.
+ */
+export interface StockSplit {
+  physical: string;
+  reserved: string;
+  available: string;
+  /** Whether anything in scope is held by an order — when the split is worth showing. */
+  hasReserved: boolean;
+}
+
+export function stockSplitIn(
+  rows: ProductStockRow[] | undefined,
+  scope: WarehouseScope,
+): StockSplit {
+  const inScope = rowsInScope(rows, scope);
+  const reserved = sumDecimals(inScope.map((row) => row.reserved ?? "0"));
+  return {
+    physical: sumDecimals(inScope.map((row) => row.qty)),
+    reserved,
+    available: sumDecimals(inScope.map((row) => row.available ?? row.qty)),
+    hasReserved: inScope.some((row) => (toMinor(row.reserved) ?? 0n) > 0n),
+  };
 }
 
 /**

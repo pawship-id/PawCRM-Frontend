@@ -768,3 +768,153 @@ describe("PosPaymentDialog — the till's channel list", () => {
     await screen.findByRole("button", { name: "Kas Toko" });
   });
 });
+
+/*
+  PESANAN (3 December 2026): the shelf is short, so the basket is saved as an
+  order — payments are uang muka, part payment is fine, piutang is not.
+*/
+describe("PosPaymentDialog — order mode", () => {
+  const WITH_CUSTOMER = {
+    customerId: "cust-1",
+    customer: { _id: "cust-1", name: "Bu Sari", phone: "081234567890" },
+    items: [
+      { kind: "product", refId: "p1", name: "Royal Canin 2kg", qty: "3.0000" },
+    ] as unknown as PosTransaction["items"],
+  };
+  const ORDER = {
+    _id: "o1",
+    orderNumber: "SO-0001",
+    depositAmount: "100000.0000",
+  };
+
+  function openOrder(
+    overrides: Partial<PosTransaction> = WITH_CUSTOMER,
+    handlers: { onOrdered?: jest.Mock } = {},
+  ) {
+    return renderWithAuth(
+      <PosPaymentDialog
+        cart={{ ...cart, ...overrides }}
+        open
+        orderMode
+        shortages={[
+          {
+            productId: "p1",
+            name: "Royal Canin 2kg",
+            wanted: "3.0000",
+            physical: "1.0000",
+            reserved: "0.0000",
+            available: "1.0000",
+            missing: "2.0000",
+          },
+        ]}
+        onPaid={jest.fn()}
+        onOrdered={handlers.onOrdered ?? jest.fn()}
+        onOpenChange={jest.fn()}
+      />,
+    );
+  }
+
+  beforeEach(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    mockedPos.order.mockResolvedValue(ORDER as any);
+  });
+
+  it("warns that it is a pesanan and disables Piutang", async () => {
+    openOrder();
+
+    expect(
+      await screen.findByText(
+        "Stok tersedia kurang 2 — disimpan sebagai pesanan, faktur belum dibuat.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Piutang" })).toBeDisabled();
+  });
+
+  it("saves a part payment as a deposit through /order", async () => {
+    const user = userEvent.setup();
+    const onOrdered = jest.fn();
+    openOrder(WITH_CUSTOMER, { onOrdered });
+
+    await user.click(await screen.findByRole("button", { name: "Kas Toko" }));
+    const amount = screen.getByLabelText(/jumlah kas toko/i);
+    await user.clear(amount);
+    await user.type(amount, "100000");
+
+    expect(screen.getByText("Sisa · ditagih saat faktur dibuat")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Simpan pesanan" }));
+
+    await waitFor(() =>
+      expect(mockedPos.order).toHaveBeenCalledWith(CART_ID, {
+        payments: [{ channelId: CASH_ID, amount: "100000" }],
+      }),
+    );
+    expect(mockedPos.pay).not.toHaveBeenCalled();
+    expect(onOrdered).toHaveBeenCalledWith(ORDER);
+  });
+
+  it("saves with no payment at all", async () => {
+    const user = userEvent.setup();
+    openOrder();
+
+    await screen.findByRole("button", { name: "Kas Toko" });
+    await user.click(screen.getByRole("button", { name: "Simpan pesanan" }));
+
+    await waitFor(() =>
+      expect(mockedPos.order).toHaveBeenCalledWith(CART_ID, { payments: [] }),
+    );
+  });
+
+  it("blocks a pesanan without a customer, and says why", async () => {
+    openOrder({ ...WITH_CUSTOMER, customerId: null, customer: null });
+
+    expect(
+      await screen.findByText(/Pesanan wajib ada pelanggan/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Simpan pesanan" })).toBeDisabled();
+  });
+
+  it("hands a 409 ORDER_REQUIRED from /pay to the till", async () => {
+    const user = userEvent.setup();
+    const onOrderRequired = jest.fn();
+    const shortages = [
+      {
+        productId: "p1",
+        name: "Royal Canin 2kg",
+        wanted: "3.0000",
+        physical: "1.0000",
+        reserved: "0.0000",
+        available: "1.0000",
+        missing: "2.0000",
+      },
+    ];
+    mockedPos.pay.mockRejectedValue(
+      new ApiError("Conflict", 409, {
+        reason: "Stok tersedia kurang",
+        data: { code: "ORDER_REQUIRED", shortages, notOrderable: null },
+      }),
+    );
+
+    renderWithAuth(
+      <PosPaymentDialog
+        cart={{ ...cart, ...WITH_CUSTOMER }}
+        open
+        onPaid={jest.fn()}
+        onOrderRequired={onOrderRequired}
+        onOpenChange={jest.fn()}
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Kas Toko" }));
+    await user.click(screen.getByRole("button", { name: /selesaikan/i }));
+
+    await waitFor(() =>
+      expect(onOrderRequired).toHaveBeenCalledWith({
+        code: "ORDER_REQUIRED",
+        shortages,
+        notOrderable: null,
+      }),
+    );
+    // Not shown as a refusal — the dialog turns into order mode instead.
+    expect(screen.queryByText("Stok tersedia kurang")).toBeNull();
+  });
+});

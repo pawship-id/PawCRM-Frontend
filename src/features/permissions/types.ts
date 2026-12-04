@@ -133,6 +133,11 @@ export const PERMISSION_CATALOG = {
    */
   customerInvoices: ["create", "read", "update", "pay", "void", "setPrice"],
   /**
+   * Pesanan (3 December 2026) — goods sold before they are on the shelf.
+   * `invoice` = Jadikan faktur; `cancel` refunds the deposit. Mirrors the server.
+   */
+  salesOrders: ["create", "read", "update", "invoice", "cancel"],
+  /**
    * Transaksi Keuangan — every numbered movement of money. `create` records an
    * expense or other income; `update` and `void` correct and cancel any payment,
    * and are supervisory.

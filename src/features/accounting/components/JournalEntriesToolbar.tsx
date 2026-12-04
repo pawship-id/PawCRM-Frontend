@@ -24,6 +24,7 @@ const SOURCES: JournalSourceType[] = [
   "pos_cogs",
   "invoice",
   "invoice_cogs",
+  "deposit_applied",
   "receipt",
   "goods_receipt",
   "purchase_payment",

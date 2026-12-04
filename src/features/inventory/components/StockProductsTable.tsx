@@ -20,7 +20,8 @@ import {
 } from "@/utils/decimal";
 import type { Product, ProductSort } from "@/types/inventory";
 
-import { qtyIn } from "../utils/catalogue";
+import { qtyIn, stockSplitIn, type StockSplit } from "../utils/catalogue";
+import { StockSplitLine } from "./StockSplitLine";
 
 /**
  * The stock-card index: one row per stock-holding product, at one warehouse or
@@ -97,6 +98,8 @@ const SORT_OPTIONS: SortOptions<ProductSort> = {
 interface StockRow {
   product: Product;
   qty: string;
+  /** Fisik · dipesan · tersedia — Pesanan, 3 December 2026. */
+  split: StockSplit;
   spread: number;
   deleted: boolean;
   low: boolean;
@@ -114,6 +117,7 @@ function toStockRow(product: Product, warehouseId: string): StockRow {
   return {
     product,
     qty,
+    split: stockSplitIn(rows, warehouseId ? [warehouseId] : []),
     // How many locations that figure came from. Only interesting when it came
     // from more than one: "12" and "12, across three shelves" are different
     // answers to "can I pick twelve today".
@@ -214,14 +218,24 @@ export function StockProductsTable({
       id: "stock",
       header: "Stok",
       align: "right",
-      cell: ({ product, qty, spread, low }) => (
+      /*
+        TERSEDIA leads when customer orders hold some of the shelf (Pesanan,
+        3 December 2026), with fisik · dipesan under it. Sorting, Nilai stok and
+        "menipis" stay on fisik — what is physically there.
+      */
+      cell: ({ product, qty, split, spread, low }) => (
         <>
           <span
-            className={cn("tabular-nums", low && "font-semibold text-danger")}
+            className={cn(
+              "tabular-nums",
+              (low || (split.hasReserved && (toMinor(split.available) ?? 0n) < 0n)) &&
+                "font-semibold text-danger",
+            )}
           >
-            {formatQty(qty)}
+            {formatQty(split.hasReserved ? split.available : qty)}
           </span>{" "}
           <span className="text-xs text-muted">{product.unit}</span>
+          <StockSplitLine split={split} />
           {spread > 1 && (
             <p className="mt-0.5 text-xs text-muted">di {spread} gudang</p>
           )}

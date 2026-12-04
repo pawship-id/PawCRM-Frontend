@@ -14,6 +14,7 @@ import { ApiError } from "@/services/api-error";
 import { deviceHeaders } from "@/services/posOffline.service";
 import { posService } from "@/services/pos.service";
 import type { PayInput, PosTransaction } from "@/types/api";
+import type { SalesOrderDetail } from "@/types/salesOrder";
 
 import { newClientTxnId } from "./ids";
 import { nextNumber } from "./numbering";
@@ -99,4 +100,44 @@ export async function payOnline(cart: PosTransaction, input: PayInput): Promise<
     }
   }
   throw new ApiError("Pembayaran gagal", 500);
+}
+
+/**
+ * SIMPAN PESANAN FROM A REGISTERED TILL (4 December 2026): the basket behind a
+ * pesanan is numbered by the device too — "POS-STR002-K2-261204-0007" — so
+ * the order can name the kasir transaction it came from. Same reservation and
+ * the same one retry on a taken number as `payOnline`; a till that is not
+ * registered (or another branch's basket) lets the server number it.
+ */
+export async function orderOnline(
+  cart: PosTransaction,
+  input: Pick<PayInput, "payments">,
+): Promise<SalesOrderDetail> {
+  const { device } = getOfflineState();
+  if (!device || String(device.branchId) !== String(cart.branchId)) {
+    return posService.order(cart._id, input);
+  }
+
+  let reservation = await reserveFor(cart._id);
+  if (!reservation) return posService.order(cart._id, input);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const order = await posService.order(
+        cart._id,
+        { ...input, ...reservation },
+        { headers: deviceHeaders(device) },
+      );
+      releaseReservation(cart._id);
+      return order;
+    } catch (error) {
+      if (attempt === 0 && numberTaken(error)) {
+        releaseReservation(cart._id);
+        reservation = (await reserveFor(cart._id)) as Reservation;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw new ApiError("Pesanan gagal disimpan", 500);
 }
