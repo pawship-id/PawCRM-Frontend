@@ -3624,6 +3624,35 @@ export interface Booking {
    * Null until something bills it. See `BookingBilledDiscounts`.
    */
   billedDiscounts?: BookingBilledDiscounts | null;
+  /**
+   * ONLY ON `GET /bookings/:id` — the unpaid till basket(s) holding this
+   * booking (4 December 2026, "tertahan di keranjang mana?"). Null when no
+   * basket holds it. `orphan`: marked as in a basket, but none is left.
+   */
+  cartHolder?: BookingCartHolder | null;
+}
+
+/** One unpaid basket holding a booking — see `Booking.cartHolder`. */
+export interface BookingCartHolderCart {
+  _id: string;
+  /** "Keranjang 3 (Bu Rina)". */
+  label: string;
+  status: "active" | "held" | "open";
+  /** "sedang dibuka di layar kasir", "disimpan", "tagihan terbuka". */
+  statusLabel: string;
+  syncOnline: boolean;
+  branchId: string | null;
+  branchName: string | null;
+  shiftId: string | null;
+  shiftNumber: string | null;
+  shiftClosed: boolean;
+  cashierName: string | null;
+  updatedAt: string | null;
+}
+
+export interface BookingCartHolder {
+  state: "cart" | "orphan";
+  carts: BookingCartHolderCart[];
 }
 
 /**

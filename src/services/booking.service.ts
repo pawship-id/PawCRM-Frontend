@@ -295,6 +295,13 @@ export const bookingService = {
     apiClient.patch<Booking>(`/bookings/${id}/status`, { status, reason }),
 
   /**
+   * POST /bookings/:id/release-cart — "Lepas dari keranjang" (4 December
+   * 2026). Takes the booking out of the unpaid till basket holding it, so it
+   * can be pulled or invoiced again. Needs `bookings:releaseCart`.
+   */
+  releaseCart: (id: string) => apiClient.post<Booking>(`/bookings/${id}/release-cart`, {}),
+
+  /**
    * POST /bookings/:id/reschedule — the appointment moves to another time.
    *
    * ─── NOT A `changeStatus`, AND NOT AN EDIT TO THE DATE FIELD ─────────────
