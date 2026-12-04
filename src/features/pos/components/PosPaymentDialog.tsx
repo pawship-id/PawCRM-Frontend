@@ -16,6 +16,7 @@ import { posService } from "@/services/pos.service";
 import { ApiError } from "@/services/api-error";
 import { formatMoney } from "@/utils/decimal";
 import type { PayInput, PaymentChannel, PosTransaction } from "@/types/api";
+import type { OrderRequiredData, PosShortage, SalesOrderDetail } from "@/types/salesOrder";
 
 import {
   PaymentChannelPicker,
@@ -24,6 +25,9 @@ import {
 import { PosCreditPanel, defaultDueDate } from "./PosCreditPanel";
 import { PaymentLinesList, type DraftPayment } from "./PaymentLinesList";
 import { cachedTillChannels, loadTillChannels } from "../hooks/tillChannels";
+import { notOrderableReason, orderRequiredOf } from "../hooks/usePosShortages";
+import { orderOnline } from "../offline/devicePay";
+import { shortagePhrase } from "../shortageText";
 
 /**
  * What a cashier may TYPE: digits only.
@@ -87,8 +91,28 @@ export function PosPaymentDialog({
   pay,
   offline = false,
   saveOffline,
+  orderMode = false,
+  shortages = [],
+  onOrderRequired,
+  onOrdered,
+  onOrderStale,
 }: {
   cart: PosTransaction;
+  /**
+   * PESANAN (3 December 2026): the shelf is short, so this basket is saved as
+   * an order — every payment line is UANG MUKA (2106), part payment and no
+   * payment are fine, piutang is not, and the button posts to /order instead
+   * of /pay. Never true offline.
+   */
+  orderMode?: boolean;
+  /** What the shelf is short of, so the notice can say how many (orderMode). */
+  shortages?: PosShortage[];
+  /** /pay answered 409 ORDER_REQUIRED — the till adopts the shortages. */
+  onOrderRequired?: (data: OrderRequiredData) => void;
+  /** The pesanan was saved. */
+  onOrdered?: (order: SalesOrderDetail) => void;
+  /** /order said the shelf is sufficient now — the till asks again. */
+  onOrderStale?: () => void;
   open: boolean;
   onPaid: (sale: PosTransaction) => void;
   onOpenChange: (open: boolean) => void;
@@ -123,6 +147,8 @@ export function PosPaymentDialog({
   const [error, setError] = useState<string | null>(null);
   /* The payment that was in flight when the connection dropped — see `saveOffline`. */
   const [lostInput, setLostInput] = useState<PayInput | null>(null);
+  /** Why the server said this basket cannot be a pesanan (a bundle, say). */
+  const [orderRefusal, setOrderRefusal] = useState<string | null>(null);
 
   /*
     WHAT THE PAYMENT MUST COVER, which is NOT `net` for every shop.
@@ -174,6 +200,7 @@ export function PosPaymentDialog({
       setLoading(true);
     }
     setError(null);
+    setOrderRefusal(null);
 
     loadTillChannels(cart.branchId)
       .then((items) => {
@@ -254,7 +281,9 @@ export function PosPaymentDialog({
    */
   const creditBlockedReason = offline
     ? "Piutang butuh koneksi internet."
-    : cart.customer
+    : orderMode
+      ? "Pesanan tidak bisa piutang — sisanya ditagih saat faktur dibuat."
+      : cart.customer
       ? null
       : "Pilih pelanggan dulu — piutang harus ada yang menanggung.";
 
@@ -268,7 +297,19 @@ export function PosPaymentDialog({
   */
   const creditAmount = onCredit ? remaining : 0;
 
-  const canSubmit = onCredit
+  /* What stops a pesanan — the till's own reading, else the server's. */
+  const orderBlocked = orderMode
+    ? (notOrderableReason(cart) ?? orderRefusal)
+    : null;
+
+  const canSubmit = orderMode
+    ? /*
+        A PESANAN MAY BE SAVED WITH SISA ABOVE ZERO, or with nothing paid at
+        all (BO): what is not paid now is billed when the faktur is raised.
+        Overpaying is still refused — change only comes from cash.
+      */
+      orderBlocked === null && !overpaid && !missingReference && !badAmount
+    : onCredit
     ? // Nothing left to put on account is a refusal, not a sale: it would raise
       // an invoice for zero that sits in the collection list for ever.
       creditAmount > 0 &&
@@ -367,11 +408,51 @@ export function PosPaymentDialog({
         .filter((line) => typed(line.amount) > 0),
     };
 
+    if (orderMode) {
+      try {
+        const order = await orderOnline(cart, { payments: input.payments });
+        onOrdered?.(order);
+      } catch (err) {
+        if (err instanceof ApiError && (err.isNetworkError || err.isTimeout)) {
+          setError(
+            "Koneksi terputus saat menyimpan pesanan. Cek koneksi, lalu lihat daftar pesanan sebelum mengulang.",
+          );
+        } else {
+          // 409: the shelf is sufficient now — back to an ordinary sale.
+          if (err instanceof ApiError && err.status === 409) onOrderStale?.();
+          setError(refusalText(err));
+        }
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     try {
       const sale = pay ? await pay(input) : await posService.pay(cart._id, input);
 
       onPaid(sale);
     } catch (err) {
+      /*
+        THE SHELF IS SHORT (Pesanan): the server refuses the sale and says the
+        basket must become an order. The till adopts the shortages, which turns
+        this dialog into order mode with the lines the cashier already typed.
+      */
+      const required = err instanceof ApiError && err.status === 409 ? orderRequiredOf(err) : null;
+      if (required) {
+        setOrderRefusal(required.notOrderable);
+        // A pesanan cannot go on account — off the Piutang pill, if on it.
+        if (activeRoute === "piutang") {
+          setActiveRoute(
+            channels.find((channel) => channel.type === "cash")?.type ??
+              channels[0]?.type ??
+              "cash",
+          );
+        }
+        onOrderRequired?.(required);
+        setError(null);
+        return;
+      }
       /*
         NO ANSWER IS NOT A REFUSAL (POS offline mode). The payment may or may
         not have reached the server; sending it again is safe — the till's own
@@ -409,7 +490,7 @@ export function PosPaymentDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Pembayaran</DialogTitle>
+          <DialogTitle>{orderMode ? "Simpan pesanan" : "Pembayaran"}</DialogTitle>
           <DialogDescription>
             Total {formatMoney(payable)}
             {/*
@@ -430,9 +511,22 @@ export function PosPaymentDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {orderMode && (
+          <Alert variant="warning">
+            <strong className="font-semibold">
+              {`${shortagePhrase(shortages)} — disimpan sebagai pesanan, faktur belum dibuat.`}
+            </strong>{" "}
+            Uang yang masuk dicatat sebagai{" "}
+            <strong className="font-semibold">uang muka</strong> (2106), bukan
+            penjualan. Boleh bayar sebagian; sisanya ditagih saat faktur dibuat.
+          </Alert>
+        )}
+
+        {orderBlocked && <Alert variant="error">{orderBlocked}</Alert>}
+
         {error && <Alert variant="error">{error}</Alert>}
 
-        {lostInput && saveOffline && !onCredit && (
+        {lostInput && saveOffline && !onCredit && !orderMode && (
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -521,7 +615,11 @@ export function PosPaymentDialog({
             */}
             <div className="flex items-baseline justify-between border-t border-border pt-3">
               <span className="text-sm font-semibold text-foreground">
-                {onCredit ? "Sisa jadi piutang" : "Sisa"}
+                {onCredit
+                  ? "Sisa jadi piutang"
+                  : orderMode
+                    ? "Sisa · ditagih saat faktur dibuat"
+                    : "Sisa"}
               </span>
               <span
                 className={
@@ -552,7 +650,7 @@ export function PosPaymentDialog({
             disabled={submitting || !canSubmit}
           >
             {submitting && <Spinner />}
-            Selesaikan
+            {orderMode ? "Simpan pesanan" : "Selesaikan"}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -2043,6 +2043,12 @@ export interface PosXReport {
     /** The part that moved no money — a lowered bill or credit kept for later. */
     nonCash?: string;
   };
+  /**
+   * Uang muka pesanan taken this shift (Pesanan, 3 December 2026). Money in the
+   * drawer and inside `takings` / the channel rows, but NOT a sale — `netSales`
+   * already leaves it out. Absent from an older server.
+   */
+  orderDeposits?: { count: number; total: string };
   totals: {
     takings: string;
     /** Gross sales less every return — the headline figure on a till report. */
@@ -2683,7 +2689,22 @@ export interface PosCatalogItem {
    * by the animal. Empty on a service nobody attached anything to.
    */
   addons?: PosCatalogAddon[];
-  stock: { qty: string; state: PosStockState } | null;
+  /**
+   * PESANAN (3 December 2026): `qty` is TERSEDIA — the shelf less what open
+   * orders hold — and may be negative. `physical` and `reserved` say how it
+   * was reached; absent on the offline snapshot and on an older server.
+   */
+  stock: {
+    qty: string;
+    state: PosStockState;
+    physical?: string;
+    reserved?: string;
+  } | null;
+  /**
+   * Nothing tersedia (Pesanan). The tile still adds — the basket becomes a
+   * pesanan at Bayar. Absent offline and on an older server.
+   */
+  orderOnly?: boolean;
   /**
    * WHETHER THE TILL MAY ADD THIS RIGHT NOW — which is NOT `stock.state !==
    * "out"`.
@@ -8164,6 +8185,29 @@ export interface CustomerInvoiceListRow {
   isOverdue: boolean;
   paymentCount: number;
   notes: string | null;
+  /**
+   * THE PESANAN THIS FAKTUR FULFILS (3 December 2026) — set by "Jadikan faktur".
+   * Optional: absent on every faktur written before Pesanan existed.
+   */
+  salesOrderId?: string | null;
+  salesOrderNumber?: string | null;
+  /**
+   * The order's deposit, applied as a payment when it became this faktur
+   * (`deposit_applied`: Dr 2106 / Cr 1103). Its `amount` IS PART OF
+   * `paidAmount`, but it is NOT a `payments[]` row — the cash was counted when
+   * the deposit was taken. `reversedAt` is set when the faktur was cancelled.
+   */
+  depositApplied?: CustomerInvoiceDepositApplied | null;
+}
+
+/** See `CustomerInvoiceListRow.depositApplied`. */
+export interface CustomerInvoiceDepositApplied {
+  amount: string;
+  journalEntryId: string | null;
+  /** "JU/2612/0004" — on the detail read only. */
+  journalEntryNumber?: string | null;
+  at: string;
+  reversedAt: string | null;
 }
 
 /**
@@ -9208,7 +9252,13 @@ export type CashTransactionKind =
   | "other_income"
   | "pos_refund"
   /** What is left of a membership card, handed back. Read-only; the card owns it. */
-  | "membership_refund";
+  | "membership_refund"
+  /**
+   * A Pesanan's deposit (in) and its refund on cancel (out) — 3 December 2026.
+   * Read-only here: the order owns them, the server refuses edit/cancel.
+   */
+  | "order_deposit"
+  | "order_deposit_refund";
 
 export type CashTransactionDirection = "in" | "out";
 
@@ -9227,7 +9277,12 @@ export type CashTransactionSort =
   | "amountLowest";
 
 export type CashTransactionDocumentType =
-  "customer_invoice" | "purchase_invoice" | "pos_return" | "pet_membership";
+  | "customer_invoice"
+  | "purchase_invoice"
+  | "pos_return"
+  | "pet_membership"
+  /** A Pesanan — `order_deposit` / `order_deposit_refund` (3 December 2026). */
+  | "sales_order";
 
 /**
  * One account line of an `expense` / `other_income` — what the money became.

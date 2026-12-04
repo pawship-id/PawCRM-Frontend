@@ -360,6 +360,7 @@ export const NAV_SECTIONS: NavSection[] = [
         permissionAny: [
           { feature: "salesSummary", action: "read" },
           { feature: "customerInvoices", action: "read" },
+          { feature: "salesOrders", action: "read" },
           { feature: "ecommerce", action: "read" },
           { feature: "salesReturns", action: "read" },
         ],

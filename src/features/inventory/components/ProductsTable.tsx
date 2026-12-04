@@ -37,7 +37,9 @@ import {
   limitedByAt,
   qtyIn,
   stockOf,
+  stockSplitIn,
 } from "../utils/catalogue";
+import { StockSplitLine } from "./StockSplitLine";
 import type { WarehouseScope } from "../utils/catalogue";
 import { ProductTypeBadge } from "./ProductTypeBadge";
 
@@ -322,21 +324,38 @@ export function ProductsTable({
       align: "right",
       cellClassName: (product) =>
         cn("text-sm", isLow(product) && "font-semibold text-danger"),
-      cell: (product) => (
-        <>
-          {formatQty(stockOf(product, warehouseIds))}
-          {product.productType === "bundle" && (
-            <>
-              <span className="ml-1 text-[11px] text-muted">bisa dibuat</span>
-              <BundleNote
-                product={product}
-                warehouseIds={warehouseIds}
-                names={namesById}
-              />
-            </>
-          )}
-        </>
-      ),
+      /*
+        A SHELF PRODUCT WITH CUSTOMER ORDERS ON IT (Pesanan, 3 December 2026)
+        shows TERSEDIA, with fisik · dipesan under it. A parent (its variants'
+        total) and a bundle (bisa dibuat) keep their own figure; sorting stays
+        on fisik.
+      */
+      cell: (product) => {
+        const split =
+          product.productType === "bundle" || product.productType === "parent"
+            ? null
+            : stockSplitIn(product.stockByWarehouse, warehouseIds);
+        return (
+          <>
+            {formatQty(
+              split?.hasReserved
+                ? split.available
+                : stockOf(product, warehouseIds),
+            )}
+            {split && <StockSplitLine split={split} />}
+            {product.productType === "bundle" && (
+              <>
+                <span className="ml-1 text-[11px] text-muted">bisa dibuat</span>
+                <BundleNote
+                  product={product}
+                  warehouseIds={warehouseIds}
+                  names={namesById}
+                />
+              </>
+            )}
+          </>
+        );
+      },
     },
     {
       id: "actions",
@@ -384,6 +403,10 @@ export function ProductsTable({
 
         {(variants.byParent[product._id] ?? []).map((variant) => {
           const variantStock = qtyIn(variant.stockByWarehouse, warehouseIds);
+          const variantSplit = stockSplitIn(
+            variant.stockByWarehouse,
+            warehouseIds,
+          );
           const variantLow =
             variant.minStock > 0 &&
             (toMinor(variantStock) ?? 0n) <= BigInt(variant.minStock) * 10_000n;
@@ -423,7 +446,12 @@ export function ProductsTable({
                   variantLow && "font-semibold text-danger",
                 )}
               >
-                {formatQty(variantStock)}
+                {formatQty(
+                  variantSplit.hasReserved
+                    ? variantSplit.available
+                    : variantStock,
+                )}
+                <StockSplitLine split={variantSplit} />
               </TableCell>
               <TableCell />
             </TableRow>

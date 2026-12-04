@@ -1,12 +1,13 @@
 "use client";
 
-import { Minus, Pencil, Plus, Trash2, X } from "lucide-react";
+import { CircleAlert, Minus, Pencil, Plus, Trash2, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatMoney } from "@/utils/decimal";
+import { formatMoney, formatQty } from "@/utils/decimal";
 import { formatDate } from "@/features/memberships/labels";
 import type { PosItem } from "@/types/api";
+import type { PosShortage } from "@/types/salesOrder";
 
 import { membershipShareOf, ownDiscountOf, promoShareOf } from "../bookingDiscount";
 import { variantDetailOf } from "../variantDetail";
@@ -37,8 +38,14 @@ export function PosCartLine({
   disabled = false,
   benefitSlot,
   addonBenefitSlot,
+  shortage = null,
 }: {
   item: PosItem;
+  /**
+   * PESANAN (3 December 2026): this product is short at the shift's
+   * warehouse — the line says by how much. Null when it is not (and offline).
+   */
+  shortage?: PosShortage | null;
   /**
    * The member pick for this line (Promosi V1) — `PosBenefitSelect`, drawn
    * under the price. Absent on a line no card could cover.
@@ -214,6 +221,17 @@ export function PosCartLine({
               {item.bookingNumber
                 ? `${item.bookingNumber} sudah dimulai`
                 : "Layanannya sudah dimulai"}
+            </span>
+          )}
+
+          {/*
+            SHORT ON THE SHELF (Pesanan): tersedia against what the basket
+            wants. A word and an icon, never the red alone (ui-rules §1.3).
+          */}
+          {shortage && (
+            <span className="mt-0.5 flex items-center gap-1 text-xs tabular-nums text-danger">
+              <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+              {`Tersedia ${formatQty(Number(shortage.available) > 0 ? shortage.available : "0")} · kurang ${formatQty(shortage.missing)}`}
             </span>
           )}
 

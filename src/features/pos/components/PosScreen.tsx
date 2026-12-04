@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ConfirmDialog, Spinner } from "@/components";
 import { posService } from "@/services/pos.service";
 import { swalToast } from "@/lib/swal";
+import { formatMoney } from "@/utils/decimal";
 import { ApiError } from "@/services/api-error";
 import type {
   Pet,
@@ -59,7 +60,8 @@ import { PosOfflineStatus } from "./PosOfflineStatus";
 import { PosReviewLink } from "./PosReviewLink";
 import { useOfflineTill } from "../offline/useOfflineTill";
 import { isLocalId } from "../offline/ids";
-import { payOnline, reservationOf } from "../offline/devicePay";
+import { payOnline, releaseReservation, reservationOf } from "../offline/devicePay";
+import { notOrderableReason, usePosShortages } from "../hooks/usePosShortages";
 import { unsentFor } from "../offline/queue";
 import { syncNow } from "../offline/sync";
 import { isOfflineSaleId } from "../offline/tillApi";
@@ -290,6 +292,17 @@ export function PosScreen() {
   useEffect(() => {
     if (shift?._id && tillOnline) void refreshSnapshot();
   }, [shift?._id, tillOnline, refreshSnapshot]);
+
+  /*
+    PESANAN (3 December 2026): which products this basket is short of. Online
+    only — the offline till has no orders and keeps today's behaviour.
+  */
+  const orderCheck = usePosShortages(cart.cart, !offline && tillOnline);
+  const orderMode =
+    !offline &&
+    cart.cart !== null &&
+    !isLocalId(cart.cart._id) &&
+    orderCheck.shortages.length > 0;
 
   // The payment dialog's channel list, fetched while the cashier is still
   // ringing items up so "Bayar" opens without a spinner (tillChannels.ts).
@@ -1020,9 +1033,20 @@ export function PosScreen() {
               </>
             ) : null
           }
+          shortages={offline ? [] : orderCheck.shortages}
           onHold={() => void hold()}
           onCheckout={() => {
             setNotice(null);
+            /*
+              A PESANAN NEEDS A CUSTOMER AND GOODS ONLY (BO). Said here, before
+              the dialog opens, so nobody types a deposit the server refuses.
+            */
+            const blocked =
+              orderMode && cart.cart ? notOrderableReason(cart.cart) : null;
+            if (blocked) {
+              swalToast(blocked, "error", 6000);
+              return;
+            }
             setPaying(true);
           }}
         />
@@ -1107,6 +1131,30 @@ export function PosScreen() {
                   localTill.pay(cart.cart as PosTransaction, input, reservationOf(cart.cart!._id))
               : undefined
           }
+          orderMode={orderMode}
+          shortages={orderCheck.shortages}
+          onOrderRequired={orderCheck.adopt}
+          onOrderStale={orderCheck.refresh}
+          onOrdered={(order) => {
+            setPaying(false);
+            /*
+              THE TILL STARTS OVER, as after a paid sale — but no struk: no
+              sale was made and no faktur raised yet.
+            */
+            const deposit = Number(order.depositAmount ?? "0");
+            swalToast(
+              deposit > 0
+                ? `Pesanan ${order.orderNumber} dibuat. Uang muka ${formatMoney(order.depositAmount)} tercatat — faktur belum dibuat.`
+                : `Pesanan ${order.orderNumber} dibuat tanpa uang muka — faktur belum dibuat.`,
+              "success",
+              6000,
+            );
+            if (cart.cart) releaseReservation(cart.cart._id);
+            cart.clear();
+            void loadHeld();
+            // The shift bar and the day's list both just went stale (FR-9).
+            setSalesVersion((version) => version + 1);
+          }}
           onPaid={(sale) => {
             setPaying(false);
             /*

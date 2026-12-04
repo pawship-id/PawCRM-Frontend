@@ -138,7 +138,28 @@ describe("the stock badge", () => {
   it("shows what the shift's warehouse holds", () => {
     renderCard({ stock: { qty: "12.0000", state: "ok" } });
 
-    expect(screen.getByText("12 tersisa")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 12")).toBeInTheDocument();
+  });
+
+  /* PESANAN: tersedia is fisik less what open orders hold, and says so. */
+  it("shows only tersedia when an order holds some of the shelf", () => {
+    renderCard({
+      stock: { qty: "2.0000", state: "low", physical: "5.0000", reserved: "3.0000" },
+    });
+
+    expect(screen.getByText("Tersedia 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Fisik/)).toBeNull();
+  });
+
+  it("says a negative tersedia as kurang, and keeps the tile addable", () => {
+    renderCard({
+      stock: { qty: "-2.0000", state: "out", physical: "1.0000", reserved: "3.0000" },
+      sellable: true,
+      orderOnly: true,
+    });
+
+    expect(screen.getByText("Tersedia 0 · kurang 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tambah/ })).toBeEnabled();
   });
 
   /*
@@ -150,7 +171,7 @@ describe("the stock badge", () => {
   it("still sells an empty shelf, and says it is empty", () => {
     renderCard({ stock: { qty: "0.0000", state: "out" }, sellable: true });
 
-    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Tambah/ })).toBeEnabled();
   });
 
@@ -163,7 +184,7 @@ describe("the stock badge", () => {
   it("disables the add button when the server says it cannot be sold", () => {
     renderCard({ stock: { qty: "0.0000", state: "out" }, sellable: false });
 
-    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 0")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Tambah/ })).toBeDisabled();
   });
 

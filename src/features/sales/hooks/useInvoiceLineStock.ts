@@ -34,7 +34,16 @@ export function useInvoiceLineStock(productIds: string[]) {
   /** On hand at `warehouseId`, or null while unknown — not read yet, or unreadable. */
   const qtyAt = (productId: string, warehouseId: string): string | null => {
     const stock = live.rowsOf(productId);
-    return stock ? qtyAtWarehouse(stock, warehouseId) : null;
+    if (!stock) return null;
+    /*
+      TERSEDIA when the server sends it (Pesanan, 3 December 2026): goods
+      ordered by a customer are not for this faktur, and the server refuses a
+      faktur that would take them — so the form warns on the same figure.
+    */
+    const row = stock.find((entry) => entry.warehouseId === warehouseId) as
+      | { available?: string }
+      | undefined;
+    return row?.available ?? qtyAtWarehouse(stock, warehouseId);
   };
 
   return { qtyAt };
