@@ -10,7 +10,7 @@ import {
   FilterSearch,
   FilterTrigger,
 } from "@/components";
-import { bookingStatusLabel } from "@/features/booking";
+import { BILLING_BADGES, bookingStatusLabel, type BillingState } from "@/features/booking";
 import { bookingService } from "@/services/booking.service";
 import type {
   BookingLocation,
@@ -57,6 +57,18 @@ const RIDE_STATUSES: BookingStatus[] = [
   "cancelled",
 ];
 
+/**
+ * STATUS FAKTUR — in the order a bill travels, worded as the Faktur column's
+ * badges (`BILLING_BADGES`). `not_due` has no badge (its cell is blank), so it
+ * gets words of its own here: nothing is owed on it yet.
+ */
+const BILLINGS: BillingState[] = ["unbilled", "in_cart", "invoiced", "paid", "not_due"];
+
+const BILLING_OPTIONS = BILLINGS.map((value) => ({
+  value,
+  label: BILLING_BADGES[value]?.label ?? "Belum perlu ditagih",
+}));
+
 const LOCATIONS: { value: BookingLocation; label: string }[] = [
   { value: "in_store", label: "Di toko" },
   { value: "in_home", label: "Di rumah" },
@@ -78,7 +90,7 @@ export type BookingsToolbarKind = "grooming" | "antar-jemput";
 /**
  * Search, and one Filter button.
  *
- * A PANEL OF FOUR MULTI-SELECTS. Every field waits for Terapkan, so composing
+ * A PANEL OF FIVE MULTI-SELECTS (Status faktur joined 4 December 2026). Every field waits for Terapkan, so composing
  * "Sinta, di rumah, In Progress" does not redraw the table three times on the
  * way.
  *
@@ -194,6 +206,14 @@ export function GroomingBookingsToolbar({
           }))}
           selected={draft.statuses}
           onChange={(statuses) => patch({ statuses })}
+        />
+        <FilterCheckMenu
+          label="Status faktur"
+          allLabel="Semua status faktur"
+          unit="status"
+          options={BILLING_OPTIONS}
+          selected={draft.billings ?? []}
+          onChange={(billings) => patch({ billings })}
         />
         <FilterCheckMenu
           label={rides ? "Driver" : "Groomer"}

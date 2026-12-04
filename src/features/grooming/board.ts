@@ -436,6 +436,13 @@ export interface GroomingFilters {
    * board draws one of the two; the other stays empty and narrows nothing.
    */
   legs: TripLeg[];
+  /**
+   * STATUS FAKTUR (4 December 2026, on request) — the same five answers the
+   * table's Faktur column gives (`billingOf`), so the filter and the badge
+   * never disagree. `not_due` is the blank cell: work not finished yet, or
+   * cancelled.
+   */
+  billings: BillingState[];
 }
 
 export const DEFAULT_FILTERS: GroomingFilters = {
@@ -444,6 +451,7 @@ export const DEFAULT_FILTERS: GroomingFilters = {
   serviceIds: [],
   locations: [],
   legs: [],
+  billings: [],
 };
 
 export function countFilters(filters: GroomingFilters): number {
@@ -453,6 +461,7 @@ export function countFilters(filters: GroomingFilters): number {
     filters.serviceIds,
     filters.locations,
     filters.legs,
+    filters.billings ?? [],
   ].filter((values) => values.length > 0).length;
 }
 
@@ -488,6 +497,9 @@ export function matchesFilters(
     filters.groomerIds.length &&
     !row.groomers.some((who) => filters.groomerIds.includes(who._id))
   ) {
+    return false;
+  }
+  if (filters.billings?.length && !filters.billings.includes(row.billing)) {
     return false;
   }
 
