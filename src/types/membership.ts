@@ -924,6 +924,8 @@ export interface BenefitQuoteInput {
   date?: string;
   /** Accepted, reserved for the booking quota hold. */
   bookingId?: string | null;
+  /** The faktur an Ubah faktur edits — what it holds is handed back (5 December 2026). */
+  invoiceId?: string | null;
   packages?: BenefitQuotePackage[];
   lines: BenefitQuoteLine[];
 }

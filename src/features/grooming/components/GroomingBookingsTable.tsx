@@ -16,6 +16,12 @@ import {
 } from "@/features/booking";
 import { Can } from "@/features/permissions";
 import { bookingDetailPath } from "@/features/antar-jemput/paths";
+import {
+  absNeg,
+  billedSummary,
+  plannedSummary,
+  splitFeeRows,
+} from "@/features/booking/bookingDiscounts";
 import { cn } from "@/lib/utils";
 import {
   formatMoney,
@@ -428,7 +434,25 @@ export function RowBreakdown({ row }: { row: GroomingRow }) {
   const bookingShare = discounted
     ? subtractDecimals(booking.discountAmount!, ownDiscounts)
     : "0";
-  const subtotal = subtractDecimals(row.value, ownDiscounts);
+  const subtotal = subtractDecimals(row.gross, ownDiscounts);
+  /*
+    WHERE THE REST CAME FROM (5 December 2026, BO) — the membership and promo
+    the bill took off, or before billing the estimate of them, so the Total
+    here is the board's Nilai and every figure above it is named.
+  */
+  const billed = billedSummary(booking, splitFeeRows(booking).addons);
+  const estimate = plannedSummary(booking);
+  const membership = billed?.membership ?? estimate?.membership ?? "0";
+  const membershipNote = billed
+    ? billed.benefitLabels.join(" · ")
+    : [...(estimate?.membershipLabels ?? []), "perkiraan"].join(" · ");
+  const promo = billed?.promo ?? estimate?.promo ?? "0";
+  const promoNote = billed
+    ? billed.promoNames.join(" + ")
+    : [estimate?.promoNames.join(" + "), "perkiraan"].filter(Boolean).join(" · ");
+  const other = billed?.other ?? "0";
+  const showSubtotal =
+    discounted || isPositive(membership) || isPositive(promo) || Boolean(billed?.hasAny);
 
   return (
     <section aria-label="Rincian" className="flex flex-col gap-3">
@@ -470,7 +494,7 @@ export function RowBreakdown({ row }: { row: GroomingRow }) {
             way the booking form's summary shows it — the subtotal being the
             lines after their own discounts.
           */}
-          {discounted && (
+          {showSubtotal && (
             <div className="flex justify-between gap-3 pt-2 text-muted">
               <span>Subtotal</span>
               <span className="tabular-nums">{formatMoney(subtotal)}</span>
@@ -482,6 +506,38 @@ export function RowBreakdown({ row }: { row: GroomingRow }) {
               <span className="font-semibold tabular-nums">
                 −{formatMoney(bookingShare)}
               </span>
+            </div>
+          )}
+          {isPositive(membership) && (
+            <div className="flex justify-between gap-3 pt-1 text-xs text-success">
+              <span>
+                Diskon membership
+                {membershipNote && (
+                  <span className="block text-muted">{membershipNote}</span>
+                )}
+              </span>
+              <span className="font-semibold tabular-nums">−{formatMoney(membership)}</span>
+            </div>
+          )}
+          {isPositive(promo) && (
+            <div className="flex justify-between gap-3 pt-1 text-xs text-success">
+              <span>
+                Potongan promo
+                {promoNote && <span className="block text-muted">{promoNote}</span>}
+              </span>
+              <span className="font-semibold tabular-nums">−{formatMoney(promo)}</span>
+            </div>
+          )}
+          {billed && isPositive(other) && (
+            <div className="flex justify-between gap-3 pt-1 text-xs text-success">
+              <span>Diskon lain di {billed.where}</span>
+              <span className="font-semibold tabular-nums">−{formatMoney(other)}</span>
+            </div>
+          )}
+          {billed && isPositive(absNeg(other)) && (
+            <div className="flex justify-between gap-3 pt-1 text-xs text-muted">
+              <span>Diskon tidak dipakai di {billed.where}</span>
+              <span className="tabular-nums">+{formatMoney(absNeg(other))}</span>
             </div>
           )}
           <div className="flex justify-between gap-3 pt-2 pb-1 font-bold">

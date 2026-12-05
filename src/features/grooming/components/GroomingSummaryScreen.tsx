@@ -126,7 +126,7 @@ export function GroomingSummaryScreen() {
   /* ---- the period ---- */
   const figures = useMemo(() => {
     const live = current.rows.filter((r) => r.booking.status !== "cancelled");
-    const gross = sumDecimals(live.map((r) => r.value));
+    const gross = sumDecimals(live.map((r) => r.gross));
     const net = sumDecimals(live.map((r) => r.net));
     const withAddon = live.filter((r) => r.addons.length > 0).length;
     return {

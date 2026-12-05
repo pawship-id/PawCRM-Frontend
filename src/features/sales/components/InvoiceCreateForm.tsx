@@ -98,15 +98,19 @@ import {
 } from "@/features/booking/visitTrip";
 import { previewInvoice } from "../invoicePreview";
 import {
+  benefitPayloadOf,
   invoiceAutoApply,
   invoiceBenefitQuoteLines,
   invoicePromoInput,
   invoicePromoSwitches,
+  matchesBookingPlan,
   memberLineOfRow,
   potonganItemOf,
   promoLineOfRow,
   rowPotonganPatch,
   rowPromoOf,
+  type BenefitQuoteRow,
+  type InvoiceBenefitPick,
 } from "../invoicePromo";
 import { usePromoQuote } from "@/hooks/usePromoQuote";
 import { hasChoice, lineRefusalOf, type LineRefusal } from "../variantLine";
@@ -495,6 +499,32 @@ type DiscountField = { mode: InvoiceDiscountMode; value: string };
 /** One price line of a pulled booking — the main service or an add-on. */
 type BookingPriceLine = ReturnType<typeof ownLinesOf>[number];
 
+/**
+ * THE POTONGAN ON A PULLED BOOKING LINE (5 December 2026) — the fields a typed
+ * row keeps for the till's select, kept per booking line. Sent as
+ * `bookingLinePicks`; absent, the server carries the booking's own plan.
+ */
+interface BookingRowPick {
+  benefit: InvoiceBenefitPick | null;
+  /** "Tanpa potongan" or a promo chosen — sent as `benefit: null`. */
+  noBenefit: boolean;
+  /** `null` = automatic, `[]` = none, `[ids]` = those. */
+  promoPick: string[] | null;
+  /** Somebody chose — no automatic swap to a promo from now on. */
+  potonganChosen: boolean;
+}
+
+const NO_BOOKING_PICK: BookingRowPick = {
+  benefit: null,
+  noBenefit: false,
+  promoPick: null,
+  potonganChosen: false,
+};
+
+/** A booking line's row key in the two quotes — apart from a typed row's. */
+const bookingRowKey = (bookingId: string, serviceId: string) =>
+  `bk:${bookingId}|${serviceId}`;
+
 /** The fields a stored discount starts them at — empty when there is none. */
 function fieldOf(
   discount: { mode: InvoiceDiscountMode; value: string } | null | undefined,
@@ -629,6 +659,17 @@ export function InvoiceCreateForm() {
   >({});
   const bookingLineKey = (booking: Booking, line: BookingPriceLine) =>
     `${booking._id}|${line.serviceId}`;
+  /* THE POTONGAN ON EACH BOOKING LINE (5 December 2026) — see `BookingRowPick`. */
+  const [bookingPicks, setBookingPicks] = useState<Record<string, BookingRowPick>>({});
+  const bookingPickOf = (booking: Booking, line: BookingPriceLine): BookingRowPick =>
+    bookingPicks[bookingLineKey(booking, line)] ?? NO_BOOKING_PICK;
+  /** Whether the booked line (by `bookingId|serviceId`) carries its own discount. */
+  const bookingLineHasOwnDiscount = (key: string) =>
+    pulledBookings.some((booking) =>
+      ownLinesOf(booking).some(
+        (line) => bookingLineKey(booking, line) === key && Boolean(fieldOf(line.discount).value),
+      ),
+    );
   const bookingLineFieldOf = (booking: Booking, line: BookingPriceLine): DiscountField =>
     bookingLineDiscounts[bookingLineKey(booking, line)] ?? fieldOf(line.discount);
   const bookingLineEdited = (booking: Booking, line: BookingPriceLine) => {
@@ -1234,10 +1275,12 @@ export function InvoiceCreateForm() {
     customer's card, a benefit on goods and one on add-ons were never offered
     on a faktur though the till gave them. See `invoicePromo.ts`.
 
-    PULLED BOOKING LINES ARE NOT ASKED ABOUT, and that is worth stating.
-    They carry the price and the discount the booking froze, and this form does
-    not own them — the server carries the booking's own planned benefit onto
-    them by itself, as the till's pull does.
+    PULLED BOOKING LINES ARE ASKED ABOUT TOO (5 December 2026, on request:
+    "samain kayak kasir"). They used to be left out — the server carried the
+    booking's plan on save — so the row showed no jatah and the total did not
+    count it. Now each is quoted with its `bookingId`, as the till's pull is:
+    the booking's own hold is not counted against it, its plan is pinned
+    ("sesuai booking"), and the row gets the same Potongan select.
 
     `ref` IS THE ROW'S OWN KEY, not its index: a row's position moves when one
     above it is removed, and an offer matched by position would land on the
@@ -1262,9 +1305,43 @@ export function InvoiceCreateForm() {
       })),
     [lines],
   );
+  /*
+    THE PULLED BOOKING LINES, as the quote reads a row — in the order the
+    server prices them (bookings first), so the jatah is shared out the same
+    way. Their own discount counts as typed: a discount agreed on the booking
+    keeps the card off unasked, as the server's carry does.
+  */
+  const bookingBenefitRows = useMemo(
+    (): Array<BenefitQuoteRow & { discountValue?: string }> =>
+      pulledBookings.flatMap((booking) =>
+        ownLinesOf(booking).map((line, offset) => {
+          const key = `${booking._id}|${line.serviceId}`;
+          const pick = bookingPicks[key] ?? NO_BOOKING_PICK;
+          return {
+            key: bookingRowKey(booking._id, line.serviceId),
+            kind: "service" as const,
+            refId: line.serviceId,
+            petId: booking.petId ?? "",
+            qty: "1",
+            unitPrice: line.price,
+            addonOf: offset > 0 ? booking.service.serviceId : null,
+            ride: false,
+            benefit: pick.benefit,
+            noBenefit: pick.noBenefit,
+            bookingId: booking._id,
+            discountValue: (bookingLineDiscounts[key] ?? fieldOf(line.discount)).value,
+          };
+        }),
+      ),
+    [pulledBookings, bookingPicks, bookingLineDiscounts],
+  );
+  const allBenefitRows = useMemo(
+    () => [...bookingBenefitRows, ...benefitRows],
+    [bookingBenefitRows, benefitRows],
+  );
   const benefitQuoteLines = useMemo(
-    () => invoiceBenefitQuoteLines(benefitRows),
-    [benefitRows],
+    () => invoiceBenefitQuoteLines(allBenefitRows),
+    [allBenefitRows],
   );
 
   /*
@@ -1321,8 +1398,19 @@ export function InvoiceCreateForm() {
   const [autoAppliedQuote, setAutoAppliedQuote] = useState<typeof benefitQuote>(null);
   if (benefitSettled && benefitQuote && benefitQuote !== autoAppliedQuote) {
     setAutoAppliedQuote(benefitQuote);
-    const syncs = invoiceAutoApply(benefitRows, benefitQuote);
-    if (syncs.length > 0) {
+    const syncs = invoiceAutoApply(allBenefitRows, benefitQuote);
+    const bookingSyncs = syncs.filter((sync) => sync.key.startsWith("bk:"));
+    if (bookingSyncs.length > 0) {
+      setBookingPicks((current) => {
+        const next = { ...current };
+        for (const sync of bookingSyncs) {
+          const key = sync.key.slice(3);
+          next[key] = { ...(next[key] ?? NO_BOOKING_PICK), benefit: sync.benefit };
+        }
+        return next;
+      });
+    }
+    if (syncs.length > bookingSyncs.length) {
       setLines((current) =>
         current.map((line) => {
           const sync = syncs.find((entry) => entry.key === line.key);
@@ -1355,9 +1443,25 @@ export function InvoiceCreateForm() {
     chosen: line.potonganChosen,
     benefitLabel: line.benefit?.benefitLabel ?? null,
   }));
+  /* The pulled booking lines, first — the server applies promos to them too. */
+  const bookingPromoRows = bookingBenefitRows.map((row) => {
+    const pick = bookingPicks[row.key.slice(3)] ?? NO_BOOKING_PICK;
+    return {
+      key: row.key,
+      kind: "service" as const,
+      refId: row.refId,
+      petId: row.petId,
+      qty: row.qty,
+      unitPrice: row.unitPrice,
+      benefit: pick.benefit,
+      promoPick: pick.promoPick,
+      chosen: pick.potonganChosen,
+      benefitLabel: pick.benefit?.benefitLabel ?? null,
+    };
+  });
   const promoQuote = usePromoQuote(
     invoicePromoInput({
-      rows: promoRows,
+      rows: [...bookingPromoRows, ...promoRows],
       customerId: customerId || null,
       branchId: branchId || null,
       invoiceDate,
@@ -1367,7 +1471,12 @@ export function InvoiceCreateForm() {
   const rowPromos = promoRows.map((row) =>
     rowPromoOf(row, promoLineOfRow(promoQuote.quote, row.key), benefitQuote ?? null),
   );
-  const rowPromosKey = JSON.stringify(rowPromos.map((promo) => promo.discount));
+  const bookingRowPromos = bookingPromoRows.map((row) =>
+    rowPromoOf(row, promoLineOfRow(promoQuote.quote, row.key), benefitQuote ?? null),
+  );
+  const rowPromosKey = JSON.stringify(
+    [...bookingRowPromos, ...rowPromos].map((promo) => promo.discount),
+  );
 
   /*
     ─── A PROMO THAT BEATS AN UNLIMITED BENEFIT TAKES ITS PLACE ──────────────
@@ -1379,8 +1488,28 @@ export function InvoiceCreateForm() {
   const [switchedQuote, setSwitchedQuote] = useState<typeof promoQuote.quote>(null);
   if (benefitSettled && promoQuote.quote && promoQuote.quote !== switchedQuote) {
     setSwitchedQuote(promoQuote.quote);
-    const switches = invoicePromoSwitches(promoRows, benefitQuote ?? null, promoQuote.quote);
-    if (switches.length > 0) {
+    const switches = invoicePromoSwitches(
+      [...bookingPromoRows, ...promoRows],
+      benefitQuote ?? null,
+      promoQuote.quote,
+    );
+    const bookingSwitches = switches.filter((entry) => entry.key.startsWith("bk:"));
+    if (bookingSwitches.length > 0) {
+      setBookingPicks((current) => {
+        const next = { ...current };
+        for (const change of bookingSwitches) {
+          const key = change.key.slice(3);
+          next[key] = {
+            ...(next[key] ?? NO_BOOKING_PICK),
+            benefit: null,
+            noBenefit: true,
+            promoPick: change.promoIds,
+          };
+        }
+        return next;
+      });
+    }
+    if (switches.length > bookingSwitches.length) {
       setLines((current) =>
         current.map((line) => {
           const change = switches.find((entry) => entry.key === line.key);
@@ -1397,7 +1526,16 @@ export function InvoiceCreateForm() {
       previewInvoice(
         [
           // Bookings first, matching the order the server assembles them in.
-          ...bookingLines,
+          /* A booking line's card and promo too (5 December 2026), as a typed row's. */
+          ...bookingLines.map((entry, index) =>
+            index < bookingBenefitRows.length
+              ? {
+                  ...entry,
+                  benefit: bookingBenefitRows[index].benefit?.amount ?? null,
+                  promo: bookingRowPromos[index]?.discount ?? null,
+                }
+              : entry,
+          ),
           ...lines.map((line, index) => ({
             qty: line.qty,
             unitPrice: chargedPrice(line),
@@ -1425,6 +1563,7 @@ export function InvoiceCreateForm() {
     [
       lines,
       bookingLines,
+      bookingBenefitRows,
       invoiceDiscountMode,
       invoiceDiscountValue,
       lookups.tax,
@@ -2195,6 +2334,30 @@ export function InvoiceCreateForm() {
           );
           return changed.length > 0 ? { bookingLineDiscounts: changed } : {};
         })(),
+        /*
+          THE POTONGAN ON EACH BOOKING LINE (5 December 2026) — only a line
+          with something to say. A card is sent as the pick; "Tanpa potongan" as
+          null, over the booking's plan; nothing, and the server carries the
+          plan while it holds — the same answer the quote gave this form.
+        */
+        ...(() => {
+          const picks = pulledBookings.flatMap((booking) =>
+            ownLinesOf(booking).flatMap((line) => {
+              const pick = bookingPickOf(booking, line);
+              const benefit = pick.benefit
+                ? { benefit: benefitPayloadOf(pick.benefit) }
+                : pick.noBenefit
+                  ? { benefit: null }
+                  : {};
+              const promos = Array.isArray(pick.promoPick) ? { promoIds: pick.promoPick } : {};
+              if (!("benefit" in benefit) && !("promoIds" in promos)) return [];
+              return [
+                { bookingId: booking._id, serviceId: line.serviceId, ...benefit, ...promos },
+              ];
+            }),
+          );
+          return picks.length > 0 ? { bookingLinePicks: picks } : {};
+        })(),
         // Itemised and trimmed — blank rows dropped, left out when none remain.
         ...(filledCharges.length > 0 ? { otherCharges: filledCharges } : {}),
         ...(invoiceDiscountValue
@@ -2670,10 +2833,23 @@ export function InvoiceCreateForm() {
                   <TableBody>
                     {bookingRows.map(
                       ({ booking, line, isAddon, isLast, at }) => {
+                        /* THE POTONGAN ON THIS LINE (5 December 2026) — the till's select. */
+                        const pick = bookingPickOf(booking, line);
+                        const rowKey = bookingRowKey(booking._id, line.serviceId);
+                        const memberLine = memberLineOfRow(benefitQuote ?? null, rowKey);
+                        const promoLine = promoLineOfRow(promoQuote.quote, rowKey);
+                        /* What the card and the promo take off — the select's figure. */
+                        const cut = sumDecimals([
+                          pick.benefit?.amount ?? "0",
+                          bookingRowPromos[at]?.discount ?? "0",
+                        ]);
                         /* What the row's own discount takes off now — the typed one once changed. */
                         const ownNow = subtractDecimals(
-                          preview.lineDiscounts[at] ?? "0",
-                          bookingShareOfLine(line),
+                          subtractDecimals(
+                            preview.lineDiscounts[at] ?? "0",
+                            bookingShareOfLine(line),
+                          ),
+                          cut,
                         );
                         const own = bookingLineEdited(booking, line)
                           ? isPositive(ownNow)
@@ -2759,7 +2935,8 @@ export function InvoiceCreateForm() {
                                         mode: event.target.value as InvoiceDiscountMode,
                                       })
                                     }
-                                    disabled={saving}
+                                    /* A card takes the line: no own discount beside it. */
+                                    disabled={saving || Boolean(pick.benefit)}
                                   >
                                     <option value="percent">%</option>
                                     <option value="amount">Rp</option>
@@ -2774,7 +2951,7 @@ export function InvoiceCreateForm() {
                                         value: event.target.value,
                                       })
                                     }
-                                    disabled={saving}
+                                    disabled={saving || Boolean(pick.benefit)}
                                   />
                                 </div>
                                 {own && (
@@ -2782,6 +2959,44 @@ export function InvoiceCreateForm() {
                                     −{formatMoney(own)}
                                   </span>
                                 )}
+                                {/*
+                                  ─── THE TILL'S "POTONGAN" SELECT, ON A BOOKING LINE ──
+                                  (5 December 2026, on request: "samain kayak kasir").
+                                  The booking's plan is already on ("sesuai booking")
+                                  while it holds; choosing here replaces it.
+                                */}
+                                <InvoicePotonganSelect
+                                  name={line.name}
+                                  item={potonganItemOf(
+                                    { ...pick, benefitLabel: pick.benefit?.benefitLabel ?? null },
+                                    bookingRowPromos[at] ?? { discount: "0", parts: [], available: false },
+                                  )}
+                                  memberLine={memberLine}
+                                  promoLine={promoLine}
+                                  disabled={saving}
+                                  off={cut}
+                                  note={
+                                    matchesBookingPlan(pick.benefit, memberLine, pick.noBenefit)
+                                      ? "sesuai booking"
+                                      : null
+                                  }
+                                  onChange={(change) => {
+                                    const patch = rowPotonganPatch(change, memberLine);
+                                    setBookingPicks((current) => ({
+                                      ...current,
+                                      [bookingLineKey(booking, line)]: {
+                                        benefit: patch.benefit,
+                                        noBenefit: patch.noBenefit,
+                                        promoPick: patch.promoPick,
+                                        potonganChosen: true,
+                                      },
+                                    }));
+                                    /* A card takes the line: its own discount comes off. */
+                                    if (patch.benefit && bookingLineFieldOf(booking, line).value) {
+                                      patchBookingLineDiscount(booking, line, { value: "" });
+                                    }
+                                  }}
+                                />
                               </TableCell>
 
                               <TableCell className="tabular-nums">
@@ -3623,10 +3838,38 @@ export function InvoiceCreateForm() {
                   document rather than adding to it, right before the total. */}
               <InvoiceBenefitSection
                 quote={benefitQuote ?? null}
-                lines={lines}
+                /* The booking lines too (5 December 2026) — they spend the card like any row. */
+                lines={[
+                  ...bookingBenefitRows.map((row) => ({
+                    key: row.key,
+                    petId: row.petId,
+                    benefit: row.benefit,
+                  })),
+                  ...lines,
+                ]}
                 pets={pets.forCustomer === customerId ? pets.items : []}
                 disabled={saving}
                 onApply={(key, benefit) => {
+                  if (key.startsWith("bk:")) {
+                    const pickKey = key.slice(3);
+                    setBookingPicks((current) => ({
+                      ...current,
+                      [pickKey]: {
+                        benefit,
+                        noBenefit: false,
+                        promoPick: null,
+                        potonganChosen: true,
+                      },
+                    }));
+                    /* A card takes the line: its own discount comes off. */
+                    if (bookingLineDiscounts[pickKey]?.value || bookingLineHasOwnDiscount(pickKey)) {
+                      setBookingLineDiscounts((current) => ({
+                        ...current,
+                        [pickKey]: { ...(current[pickKey] ?? { mode: "percent" as const }), value: "" },
+                      }));
+                    }
+                    return;
+                  }
                   const index = lines.findIndex((line) => line.key === key);
                   // A benefit takes the line: no typed discount beside it (Promosi V1).
                   if (index !== -1) {
@@ -3641,6 +3884,20 @@ export function InvoiceCreateForm() {
                   }
                 }}
                 onRemove={(key) => {
+                  if (key.startsWith("bk:")) {
+                    const pickKey = key.slice(3);
+                    /* Taken off by hand — the auto-apply must not put it back. */
+                    setBookingPicks((current) => ({
+                      ...current,
+                      [pickKey]: {
+                        ...(current[pickKey] ?? NO_BOOKING_PICK),
+                        benefit: null,
+                        noBenefit: true,
+                        potonganChosen: true,
+                      },
+                    }));
+                    return;
+                  }
                   const index = lines.findIndex((line) => line.key === key);
                   /* Taken off by hand — the auto-apply must not put it back. */
                   if (index !== -1) {

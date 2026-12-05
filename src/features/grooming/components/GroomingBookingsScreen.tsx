@@ -228,7 +228,7 @@ export function GroomingBookingsScreen() {
         <GroomingStatCard
           label="Nilai booking"
           value={formatMoneyShort(summary.value)}
-          caption={`${summary.bookings} booking ${periodWords} · sebelum diskon`}
+          caption={`${summary.bookings} booking ${periodWords} · setelah diskon`}
           splits={[
             {
               label: "Rata-rata per hewan",

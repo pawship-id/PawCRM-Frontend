@@ -3619,11 +3619,19 @@ export interface Booking {
    */
   related?: BookingRelated[];
   /**
-   * ONLY ON `GET /bookings/:id` — what the bill (faktur, or the till's sale)
-   * took off this booking's lines by membership and promo (20 November 2026).
-   * Null until something bills it. See `BookingBilledDiscounts`.
+   * What the bill (faktur, or the till's sale) took off this booking's lines
+   * by membership and promo (20 November 2026). Null until something bills
+   * it. On `GET /bookings/:id` and, since 5 December 2026, on list rows too
+   * (the board's Nilai). See `BookingBilledDiscounts`.
    */
   billedDiscounts?: BookingBilledDiscounts | null;
+  /**
+   * PERKIRAAN DISKON MEMBER & PROMO (5 December 2026) — what the bill will
+   * take off on top of `netAmount` when it is billed, from the same quote the
+   * till asks (the booking's plan pinned). Null = not estimated yet. Read only
+   * while the booking is unbilled; once billed, `billedDiscounts` is the truth.
+   */
+  plannedDiscounts?: BookingPlannedDiscounts | null;
   /**
    * ONLY ON `GET /bookings/:id` — the unpaid till basket(s) holding this
    * booking (4 December 2026, "tertahan di keranjang mana?"). Null when no
@@ -3664,6 +3672,16 @@ export interface BookingBilledDiscounts {
   via: "invoice" | "pos";
   documentNumber: string | null;
   lines: BookingBilledLine[];
+}
+
+/** See `Booking.plannedDiscounts`. Amounts as decimal strings. */
+export interface BookingPlannedDiscounts {
+  membership: string | null;
+  /** "Jatah Grooming Basic 1/4", "Member · Diskon 10%". */
+  membershipLabels: string[];
+  promo: string | null;
+  promoNames: string[];
+  estimatedAt: string | null;
 }
 
 /** One booking line as the bill priced it — matched by `refId` + `parentServiceId`. */
@@ -8940,6 +8958,17 @@ export interface CreateCustomerInvoiceInput {
     bookingId: string;
     serviceId: string;
     discount: TypedDiscountInput | null;
+  }>;
+  /**
+   * THE POTONGAN CHOSEN ON A PULLED BOOKING LINE (5 December 2026) — the
+   * till's select. `benefit` absent = the booking's plan while it holds; null =
+   * "Tanpa member"; a pick = that card. `promoIds` as on a typed line.
+   */
+  bookingLinePicks?: Array<{
+    bookingId: string;
+    serviceId: string;
+    benefit?: CreateInvoiceItemInput["benefit"] | null;
+    promoIds?: string[] | null;
   }>;
   customerId: string;
   branchId: string;

@@ -1,4 +1,5 @@
 import { billingOf, type BillingState } from "@/features/booking/billing";
+import { valueAfterDiscounts } from "@/features/booking/bookingDiscounts";
 import { clockOf, dayOf, isoDate } from "@/features/booking/day";
 import type {
   Booking,
@@ -164,8 +165,14 @@ export interface GroomingRow {
   service: BookingMainService;
   addons: BookingAddon[];
   /** The service plus its add-ons, as a decimal string — BEFORE discount. */
+  gross: string;
+  /**
+   * AFTER EVERY DISCOUNT (5 December 2026, BO) — typed, membership and promo:
+   * the bill's own figures once billed, the server's estimate before
+   * (`valueAfterDiscounts`). What the Nilai column prints.
+   */
   value: string;
-  /** What the bill comes to, after the booking's own discounts. */
+  /** The same as `value` — the name Antar-Jemput's board reads. */
   net: string;
   /** Null when neither the service nor an add-on carries a duration. */
   durationMin: number | null;
@@ -208,13 +215,12 @@ export function toGroomingRows(
         booking,
         service,
         addons,
-        value: sumDecimals([
+        gross: sumDecimals([
           service.price,
           ...addons.map((addon) => addon.price),
         ]),
-        net:
-          booking.netAmount ??
-          sumDecimals([service.price, ...addons.map((addon) => addon.price)]),
+        value: valueAfterDiscounts(booking),
+        net: valueAfterDiscounts(booking),
         durationMin: minutes.length
           ? minutes.reduce((total, value) => total + value, 0)
           : null,
@@ -233,7 +239,7 @@ export function toGroomingRows(
 export interface PeriodSummary {
   /** Live grooming bookings — one animal each. */
   bookings: number;
-  /** Before any discount: a booking carries prices, not what was charged. */
+  /** After every discount — membership and promo included (5 December 2026). */
   value: string;
   /**
    * The value over the live bookings. A booking is one animal, so this is the
@@ -310,7 +316,7 @@ export function summarisePeriod(
         )
       : null,
     unbilledCount: unbilled.length,
-    /* What the bills will come to — after discount, unlike `value`. */
+    /* What the bills will come to — after every discount, like `value`. */
     unbilledValue: sumDecimals(unbilled.map((row) => row.net)),
     oldestUnbilledDays: oldest,
   };

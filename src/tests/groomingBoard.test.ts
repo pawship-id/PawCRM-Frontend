@@ -453,16 +453,82 @@ describe("filters, lens and sort", () => {
       scope,
     );
 
+    /* Nilai is after every discount since 5 December 2026 — `value` and `net` agree. */
     expect(sortRows(priced, "value_desc").map((row) => row.key)).toEqual([
-      "dear",
       "cheap",
       "cheaper",
+      "dear",
     ]);
     expect(sortRows(priced, "value_desc", "net").map((row) => row.key)).toEqual([
       "cheap",
       "cheaper",
       "dear",
     ]);
+  });
+});
+
+describe("Nilai after every discount (5 December 2026, BO)", () => {
+  it("takes the estimated member and promo discounts off an unbilled booking", () => {
+    const [row] = toGroomingRows(
+      [
+        booking({
+          service: service({ price: "150000.0000" }),
+          netAmount: "150000.0000",
+          plannedDiscounts: {
+            membership: "100000.0000",
+            membershipLabels: ["Jatah Grooming 1/4"],
+            promo: "10000.0000",
+            promoNames: ["Flash Sale"],
+            estimatedAt: null,
+          },
+        }),
+      ],
+      scope,
+    );
+
+    expect(row.gross).toBe("150000.0000");
+    expect(row.value).toBe("40000.0000");
+    expect(row.net).toBe("40000.0000");
+    expect(summarisePeriod([row]).value).toBe("40000.0000");
+    expect(summarisePeriod([row]).unbilledValue).toBe("40000.0000");
+  });
+
+  it("reads the bill once billed, and ignores the estimate", () => {
+    const base = service({ price: "150000.0000" });
+    const [row] = toGroomingRows(
+      [
+        booking({
+          service: base,
+          netAmount: "150000.0000",
+          pulledToInvoiceAt: "2026-12-05T03:00:00.000Z",
+          plannedDiscounts: {
+            membership: "1.0000",
+            membershipLabels: [],
+            promo: null,
+            promoNames: [],
+            estimatedAt: null,
+          },
+          billedDiscounts: {
+            via: "invoice",
+            documentNumber: "INV-1",
+            lines: [
+              {
+                refId: base.serviceId,
+                parentServiceId: null,
+                discountAmount: "150000.0000",
+                membershipDiscount: "150000.0000",
+                benefitLabel: "Jatah Grooming",
+                promoDiscount: null,
+                promos: [],
+              },
+            ],
+          },
+        }),
+      ],
+      scope,
+    );
+
+    expect(row.value).toBe("0.0000");
   });
 });
 

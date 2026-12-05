@@ -2,7 +2,9 @@ import {
   invoiceAutoApply,
   invoiceBenefitQuoteLines,
   invoicePromoSwitches,
+  matchesBookingPlan,
   rowPromoOf,
+  unusedBookingPlan,
   type BenefitQuoteRow,
 } from "@/features/sales/invoicePromo";
 import type { BenefitCandidate, BenefitQuoteResponse } from "@/types/membership";
@@ -176,5 +178,57 @@ describe("rowPromoOf — a picked promo", () => {
     const line = promoLine({ useMember: true });
     expect(rowPromoOf({ ...base, promoPick: ["p2"] }, line, null).discount).toBe("5000.0000");
     expect(rowPromoOf({ ...base, promoPick: [] }, line, null).discount).toBe("0");
+  });
+});
+
+/* A pulled booking line (5 December 2026) — quoted with its booking, as at the till. */
+describe("a pulled booking line", () => {
+  it("is quoted with its bookingId, so the booking's plan is pinned", () => {
+    const [line] = invoiceBenefitQuoteLines([row({ key: "bk:b1|svc-1", bookingId: "b1" })]);
+    expect(line).toMatchObject({ ref: "bk:b1|svc-1", bookingId: "b1", kind: "service" });
+  });
+
+  it("leaves bookingId off a typed row", () => {
+    const [line] = invoiceBenefitQuoteLines([row()]);
+    expect(line).not.toHaveProperty("bookingId");
+  });
+
+  it("says 'sesuai booking' only when the pick is the booking's plan", () => {
+    const memberLine = {
+      ref: "bk:b1|svc-1",
+      fromBooking: true,
+      plannedBenefit: { membershipId: "card-1", benefitId: "ben-1", optionId: null },
+    } as never;
+    const pick = { membershipId: "card-1", benefitId: "ben-1", packageRef: null };
+
+    expect(matchesBookingPlan(pick, memberLine)).toBe(true);
+    expect(matchesBookingPlan({ ...pick, benefitId: "ben-2" }, memberLine)).toBe(false);
+    expect(matchesBookingPlan(null, memberLine)).toBe(false);
+    expect(matchesBookingPlan(pick, { ...(memberLine as object), fromBooking: false } as never)).toBe(false);
+  });
+});
+
+describe("unusedBookingPlan — Ubah faktur's note on an old faktur", () => {
+  const plan = { membershipId: "card-1", benefitId: "ben-1", optionId: null };
+  const memberLine = (over: object = {}) =>
+    ({
+      ref: "r1",
+      petId: "pet-1",
+      candidates: [candidate({ benefitId: "ben-1", label: "Jatah Grooming 1/4" })],
+      recommended: null,
+      fromBooking: true,
+      plannedBenefit: plan,
+      ...over,
+    }) as never;
+
+  it("names the booking's jatah when the row was billed without it", () => {
+    expect(unusedBookingPlan(null, memberLine())?.label).toBe("Jatah Grooming 1/4");
+  });
+
+  it("stays quiet when the row has a card, no plan, or the jatah is used up", () => {
+    expect(unusedBookingPlan({ membershipId: "card-1", benefitId: "ben-1" }, memberLine())).toBeNull();
+    expect(unusedBookingPlan(null, memberLine({ plannedBenefit: null }))).toBeNull();
+    expect(unusedBookingPlan(null, memberLine({ candidates: [] }))).toBeNull();
+    expect(unusedBookingPlan(null, memberLine({ fromBooking: false }))).toBeNull();
   });
 });

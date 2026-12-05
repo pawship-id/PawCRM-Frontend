@@ -41,7 +41,7 @@ export interface RidePeriodSummary {
 /** CANCELLED RIDES COUNT FOR NOTHING — not in the money, not in the animals. */
 export function summariseRides(rows: GroomingRow[]): RidePeriodSummary {
   const live = rows.filter((row) => row.booking.status !== "cancelled");
-  const gross = sumDecimals(live.map((row) => row.value));
+  const gross = sumDecimals(live.map((row) => row.gross));
   const net = sumDecimals(live.map((row) => row.net));
   const unbilled = rows.filter((row) => row.billing === "unbilled");
 
