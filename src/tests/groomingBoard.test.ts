@@ -541,3 +541,23 @@ describe("formatMoneyShort", () => {
     expect(formatMoneyShort(null)).toBe("—");
   });
 });
+
+describe("canBillAtTill — Tagih di kasir follows what the till accepts", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { canBillAtTill } = require("@/features/booking/billing") as typeof import("@/features/booking/billing");
+
+  it("offers an Arrived booking nobody has charged yet, like Faktur does", () => {
+    expect(canBillAtTill({ status: "arrived", posTransactionId: null } as never, "not_due")).toBe(true);
+    expect(canBillAtTill({ status: "in_progress", posTransactionId: null } as never, "not_due")).toBe(true);
+    expect(canBillAtTill({ status: "completed", posTransactionId: null } as never, "unbilled")).toBe(true);
+  });
+
+  it("hides it for cancelled, rescheduled, another basket's draft, and anything already billed", () => {
+    expect(canBillAtTill({ status: "cancelled", posTransactionId: null } as never, "not_due")).toBe(false);
+    expect(canBillAtTill({ status: "rescheduled", posTransactionId: null } as never, "not_due")).toBe(false);
+    expect(canBillAtTill({ status: "draft", posTransactionId: "x" } as never, "not_due")).toBe(false);
+    expect(canBillAtTill({ status: "arrived", posTransactionId: null } as never, "in_cart")).toBe(false);
+    expect(canBillAtTill({ status: "completed", posTransactionId: "x" } as never, "paid")).toBe(false);
+    expect(canBillAtTill({ status: "completed", posTransactionId: null } as never, "invoiced")).toBe(false);
+  });
+});

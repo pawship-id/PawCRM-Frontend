@@ -69,6 +69,25 @@ export const BILLING_BADGES: Record<
 };
 
 /**
+ * Whether "Tagih di kasir" is offered (7 December 2026, Sal: "samain kayak
+ * faktur"). WIDER THAN `unbilled`, on purpose: the badge still only calls
+ * FINISHED work "Belum ditagih", but the button follows what the till itself
+ * accepts — the server's `isPullable` (every status but cancelled and
+ * rescheduled, and not a draft another basket raised) — so an Arrived or
+ * In Progress booking can be charged up front, the way Faktur already allows.
+ * Anything already in a basket or on an invoice is `in_cart` / `paid` /
+ * `invoiced` and stays without the button.
+ */
+export function canBillAtTill(
+  booking: Pick<Booking, "status" | "posTransactionId">,
+  billing: BillingState,
+): boolean {
+  if (billing !== "unbilled" && billing !== "not_due") return false;
+  if (booking.status === "cancelled" || booking.status === "rescheduled") return false;
+  return !(booking.status === "draft" && booking.posTransactionId);
+}
+
+/**
  * Where "Tagih di kasir" goes (4 December 2026): the till opens with this
  * booking pulled into the basket, the way a hotel stay's "Bayar di kasir"
  * always did. It used to be a bare link to the till, which left the cashier
