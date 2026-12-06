@@ -1162,8 +1162,8 @@ export const salesRevenueReport: SalesReportDefinition<RevenueLineRow, Kind> = {
   choice: {
     label: "Tipe",
     options: ALL_KINDS.map((value) => ({ value, label: KIND_LABEL[value] })),
-    // "Per produk": HPP and profit mean most on goods; layanan on request.
-    defaults: ["product"],
+    // Every tipe by default — BO (5 Desember 2026) looked for grooming here.
+    defaults: ALL_KINDS,
     summary: (values) =>
       values.length === ALL_KINDS.length
         ? "Semua tipe"

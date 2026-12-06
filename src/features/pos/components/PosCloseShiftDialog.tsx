@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Alert, Spinner } from "@/components";
 import { OfflinePendingNotice } from "./OfflinePendingNotice";
+import { PosUnfinishedCarts } from "./PosUnfinishedCarts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,11 +80,17 @@ export function PosCloseShiftDialog({
   open,
   onClosed,
   onOpenChange,
+  onCartSettled,
 }: {
   shift: PosShift;
   open: boolean;
   onClosed: () => void;
   onOpenChange: (open: boolean) => void;
+  /**
+   * A basket was parked-and-synced or thrown away from here — the till drops
+   * it from the screen if it is the one being built (4 December 2026).
+   */
+  onCartSettled?: (cartId: string) => void;
 }) {
   const [report, setReport] = useState<PosXReport | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -100,6 +107,8 @@ export function PosCloseShiftDialog({
    * while the cashier is still standing at the drawer.
    */
   const [closed, setClosed] = useState<PosShift | null>(null);
+  /** Baskets this shift would strand — null while loading (4 December 2026). */
+  const [unfinished, setUnfinished] = useState<PosTransaction[] | null>(null);
   const { user } = useAuth();
   const shiftReport = useShiftReportDownload();
 
@@ -124,7 +133,18 @@ export function PosCloseShiftDialog({
     setViewing(null);
     setError(null);
     setClosed(null);
+    setUnfinished(null);
     /* eslint-enable react-hooks/set-state-in-effect */
+
+    posService
+      .unfinishedCarts(shift._id)
+      .then((rows) => {
+        if (active) setUnfinished(rows);
+      })
+      .catch(() => {
+        /* The server still refuses the close; its message names the reason. */
+        if (active) setUnfinished([]);
+      });
 
     posService
       .xReport(shift._id)
@@ -203,6 +223,13 @@ export function PosCloseShiftDialog({
       });
       setClosed(result);
     } catch (err) {
+      /* A basket appeared since the dialog opened — list it again. */
+      if (err instanceof ApiError && err.status === 409) {
+        posService
+          .unfinishedCarts(shift._id)
+          .then(setUnfinished)
+          .catch(() => {});
+      }
       setError(
         err instanceof ApiError
           ? (err.reason ?? "Kasir gagal ditutup. Coba lagi.")
@@ -253,6 +280,17 @@ export function PosCloseShiftDialog({
             {loadError && <Alert variant="error">{loadError}</Alert>}
 
             <OfflinePendingNotice pending={report?.offlinePending} closing />
+
+            {unfinished && unfinished.length > 0 && (
+              <PosUnfinishedCarts
+                carts={unfinished}
+                onSettled={(cartId) => {
+                  setUnfinished((rows) => (rows ?? []).filter((row) => row._id !== cartId));
+                  setError(null);
+                  onCartSettled?.(cartId);
+                }}
+              />
+            )}
 
             {!report && !loadError ? (
               <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted">
@@ -343,7 +381,9 @@ export function PosCloseShiftDialog({
               <Button
                 type="button"
                 onClick={() => void submit()}
-                disabled={submitting || !report}
+                disabled={
+                  submitting || !report || unfinished === null || unfinished.length > 0
+                }
               >
                 {submitting && <Spinner />}
                 Tutup kasir

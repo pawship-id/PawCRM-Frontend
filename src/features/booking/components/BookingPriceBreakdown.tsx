@@ -7,15 +7,21 @@ import {
 } from "@/features/sales/bookingDiscount";
 import Link from "next/link";
 
-import { formatMoney, isPositive, subtractDecimals, sumDecimals } from "@/utils/decimal";
+import { formatMoney, isPositive } from "@/utils/decimal";
 import type {
   Booking,
   BookingAddon,
-  BookingBilledLine,
   BookingMainService,
   VariantChoiceSnapshot,
 } from "@/types/api";
 
+import {
+  absNeg,
+  billedSummary,
+  plannedSummary,
+  serviceValueAfterDiscounts,
+  splitFeeRows,
+} from "../bookingDiscounts";
 import { homeTripPath } from "../paths";
 
 /**
@@ -88,17 +94,9 @@ export function BookingPriceBreakdown({
     there — but it belongs to the journey, so the trip's page shows it. Every
     figure below leaves it out, so the lines on screen add up to the Total.
   */
-  const feeRows = (service.addons ?? []).filter((addon) => addon.visitFee);
-  const addons = (service.addons ?? []).filter((addon) => !addon.visitFee);
+  const { addons, feeRows } = splitFeeRows(booking);
   const shown: Booking = { ...booking, service: { ...service, addons } };
-  const feeNet = sumDecimals(
-    feeRows.map((row) => subtractDecimals(row.price, row.discountAmount ?? "0")),
-  );
   const priced = [pricedOn(service), tail].filter(Boolean).join(" · ") || null;
-  const stored = booking.netAmount ?? booking.totalAmount;
-  const planned = stored
-    ? subtractDecimals(stored, feeNet)
-    : sumDecimals([service.price, ...addons.map((addon) => addon.price)]);
   const tripId = booking.homeTrip?._id ?? null;
 
   /*
@@ -108,9 +106,16 @@ export function BookingPriceBreakdown({
     billed, the Total is what the bill charged for these lines.
   */
   const billed = billedSummary(booking, addons);
-  const total = billed ? billed.total : planned;
+  /*
+    BEFORE IT IS BILLED (5 December 2026, BO: "di detail booking keliatan
+    diskon-diskonnya dari mana saja") — the member benefit and the promo the
+    till will give, as the server estimated them, each on its own row with
+    where it comes from. The Total is after them, as the board's Nilai is.
+  */
+  const estimate = plannedSummary(booking);
+  const total = serviceValueAfterDiscounts(booking);
   const share = bookingShareOf(shown);
-  const showRecap = isPositive(share) || Boolean(billed?.hasAny);
+  const showRecap = isPositive(share) || Boolean(billed?.hasAny) || Boolean(estimate);
 
   return (
     <div>
@@ -222,6 +227,32 @@ export function BookingPriceBreakdown({
               </span>
             </div>
           )}
+          {estimate && isPositive(estimate.membership) && (
+            <div data-planned-membership className="flex justify-between gap-3 py-1 text-sm">
+              <span className="text-success">
+                Diskon membership
+                <span className="block text-xs text-muted">
+                  {[...estimate.membershipLabels, "perkiraan"].join(" · ")}
+                </span>
+              </span>
+              <span className="font-semibold tabular-nums text-success">
+                −{formatMoney(estimate.membership)}
+              </span>
+            </div>
+          )}
+          {estimate && isPositive(estimate.promo) && (
+            <div data-planned-promo className="flex justify-between gap-3 py-1 text-sm">
+              <span className="text-success">
+                Potongan promo
+                <span className="block text-xs text-muted">
+                  {[estimate.promoNames.join(" + "), "perkiraan"].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              <span className="font-semibold tabular-nums text-success">
+                −{formatMoney(estimate.promo)}
+              </span>
+            </div>
+          )}
           {/*
             WHATEVER ELSE THE BILL CHANGED on these lines — a discount typed on
             the faktur or at the till, or a booking discount the bill dropped
@@ -255,6 +286,12 @@ export function BookingPriceBreakdown({
           {booking.billedDiscounts?.documentNumber
             ? ` ${booking.billedDiscounts.documentNumber}`
             : ""}
+        </p>
+      )}
+
+      {estimate && (
+        <p data-planned-note className="mt-1.5 text-xs text-muted">
+          Diskon member &amp; promo dihitung ulang saat ditagih di kasir atau faktur
         </p>
       )}
 
@@ -312,92 +349,4 @@ function ownChoicesOf(
       (choice) => !inherited.has(`${choice.optionId}|${choice.code}`),
     ),
   );
-}
-
-/** The bill's line for one booking line — main service or add-on. */
-function billedLineOf(
-  lines: readonly BookingBilledLine[],
-  refId: string,
-  parentServiceId: string | null,
-): BookingBilledLine | undefined {
-  return lines.find(
-    (line) =>
-      line.refId === refId &&
-      (parentServiceId ? Boolean(line.parentServiceId) : !line.parentServiceId),
-  );
-}
-
-/** A negative figure's size, or "0" — the other half of a signed adjustment. */
-function absNeg(value: string): string {
-  return isPositive(value) ? "0" : subtractDecimals("0", value);
-}
-
-/**
- * THE BILL'S DISCOUNTS ON THE LINES THIS CARD DRAWS (the visit fee left out, as
- * everywhere above), or null before anything billed the booking.
- *
- * `other` is what the bill took off beyond the booking's own discounts and the
- * card and promo parts — negative when the bill dropped a booking discount.
- * With it, Subtotal − Diskon booking − membership − promo − other is exactly
- * Σ(price − the bill's discount), the Total.
- */
-function billedSummary(booking: Booking, addons: readonly BookingAddon[]) {
-  const billed = booking.billedDiscounts;
-  const service = booking.service;
-  if (!billed || !service) return null;
-
-  const pairs: {
-    line: Pick<BookingAddon, "price" | "discountAmount">;
-    bill?: BookingBilledLine;
-  }[] = [
-    {
-      line: service,
-      bill: billedLineOf(billed.lines, service.serviceId, null),
-    },
-    ...addons.map((addon) => ({
-      line: addon,
-      bill: billedLineOf(billed.lines, addon.serviceId, service.serviceId),
-    })),
-  ];
-
-  const membership = sumDecimals(pairs.map(({ bill }) => bill?.membershipDiscount ?? "0"));
-  const promo = sumDecimals(pairs.map(({ bill }) => bill?.promoDiscount ?? "0"));
-  const other = sumDecimals(
-    pairs.map(({ line, bill }) =>
-      bill
-        ? subtractDecimals(
-            subtractDecimals(
-              subtractDecimals(bill.discountAmount ?? "0", bill.membershipDiscount ?? "0"),
-              bill.promoDiscount ?? "0",
-            ),
-            line.discountAmount ?? "0",
-          )
-        : "0",
-    ),
-  );
-  const total = sumDecimals(
-    pairs.map(({ line, bill }) =>
-      subtractDecimals(
-        line.price,
-        bill ? (bill.discountAmount ?? "0") : (line.discountAmount ?? "0"),
-      ),
-    ),
-  );
-
-  const bills = pairs.map(({ bill }) => bill).filter(Boolean) as BookingBilledLine[];
-  const unique = (words: (string | null)[]) => [...new Set(words.filter(Boolean) as string[])];
-
-  return {
-    where: billed.via === "pos" ? "kasir" : "faktur",
-    membership,
-    promo,
-    other,
-    total,
-    hasAny:
-      isPositive(membership) || isPositive(promo) || isPositive(other) || isPositive(absNeg(other)),
-    benefitLabels: unique(
-      bills.filter((bill) => bill.membershipDiscount).map((bill) => bill.benefitLabel),
-    ),
-    promoNames: unique(bills.flatMap((bill) => bill.promos.map((one) => one.name))),
-  };
 }

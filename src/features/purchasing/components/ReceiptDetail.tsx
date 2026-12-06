@@ -22,6 +22,10 @@ import type { GoodsReceiptDetail as Receipt } from "@/types/api";
 import { useGoodsReceipt } from "../hooks/useGoodsReceipt";
 import { useReceiptLots } from "../hooks/useReceiptLots";
 import { useReceiptReturns } from "../hooks/useReceiptReturns";
+import {
+  type ReceiptStockRow,
+  useReceiptOrderStock,
+} from "../hooks/useReceiptOrderStock";
 import { PURCHASING_CRUMBS } from "../crumbs";
 import { PageHeading } from "./PageHeading";
 import { PurchaseActivityCard } from "./PurchaseActivityCard";
@@ -116,6 +120,11 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
 
   const lots = useReceiptLots(batchIds);
   const returns = useReceiptReturns(receipt._id);
+  const orderStock = useReceiptOrderStock(
+    receipt.warehouseId,
+    receipt.items.map((item) => item.productId).filter(Boolean),
+  );
+  const waitingCount = orderStock.waiting?.count ?? 0;
 
   const taxMinor = toMinor(receipt.taxAmount) ?? 0n;
   const receivedGrand = sumDecimals([
@@ -246,6 +255,25 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
         </Alert>
       )}
 
+      {/*
+        PESANAN WAITING FOR THESE GOODS (3 December 2026). Best-effort — absent
+        without `salesOrders:read` or when the call fails.
+      */}
+      {waitingCount > 0 && (
+        <Alert variant="info">
+          <span className="tabular-nums">{waitingCount}</span> pesanan menunggu
+          barang ini di {receipt.branchName ?? receipt.warehouseName ?? "cabang ini"}.
+          Stok fisik sudah masuk; pesanan bisa dijadikan faktur, dimulai dari
+          yang paling lama.{" "}
+          <Link
+            href="/dashboard/sales/orders?status=open"
+            className="font-semibold underline-offset-2 hover:underline"
+          >
+            Lihat <span className="tabular-nums">{waitingCount}</span> pesanan →
+          </Link>
+        </Alert>
+      )}
+
       <Card title="Barang">
         <div className="overflow-x-auto">
           <Table>
@@ -254,7 +282,9 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
                 <TableHead>Produk</TableHead>
                 <TableHead>Batch</TableHead>
                 <TableHead>Kedaluwarsa</TableHead>
-                <TableHead className="text-right">Dipesan</TableHead>
+                {/* "Dibeli", not "Dipesan" (3 December 2026): "dipesan" now
+                    means stock held for customer orders (Pesanan). */}
+                <TableHead className="text-right">Dibeli</TableHead>
                 <TableHead className="text-right">Diterima</TableHead>
                 <TableHead className="text-right">Diretur</TableHead>
                 <TableHead className="text-right">
@@ -370,7 +400,7 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
               <TotalRow
                 span={totalSpan}
                 // A receipt made from an invoice totals what arrived on it.
-                label={fromInvoice ? "Subtotal" : "Subtotal (dipesan)"}
+                label={fromInvoice ? "Subtotal" : "Subtotal (dibeli)"}
                 value={receipt.total}
                 strong
               />
@@ -400,6 +430,12 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
           </Table>
         </div>
       </Card>
+
+      <ReceiptOrderStockCard
+        receipt={receipt}
+        rows={orderStock.stock}
+        waitingCount={waitingCount}
+      />
 
       {receipt.notes && (
         <Card title="Catatan">
@@ -437,6 +473,84 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
 
       <PurchaseActivityCard kind="receipt" id={receipt._id} />
     </div>
+  );
+}
+
+/**
+ * STOK SETELAH PENERIMAAN — fisik · dipesan · tersedia of each product at this
+ * warehouse (Pesanan, 3 December 2026). Drawn only when customer orders touch
+ * these products: with nothing reserved, Tersedia would only repeat Fisik.
+ */
+function ReceiptOrderStockCard({
+  receipt,
+  rows,
+  waitingCount,
+}: {
+  receipt: Receipt;
+  rows: ReceiptStockRow[];
+  waitingCount: number;
+}) {
+  const anyReserved = rows.some((row) => (toMinor(row.reserved) ?? 0n) > 0n);
+  if (rows.length === 0 || (!anyReserved && waitingCount === 0)) return null;
+
+  const names = new Map(
+    receipt.items.map((item) => [
+      item.productId,
+      { name: item.productName ?? item.name, sku: item.productSku },
+    ]),
+  );
+
+  return (
+    <Card
+      title="Stok setelah penerimaan"
+      description={`Di ${receipt.warehouseName ?? "gudang ini"}. Tersedia = fisik − dipesan pelanggan.`}
+    >
+      <div className="overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Produk</TableHead>
+              <TableHead className="text-right">Fisik</TableHead>
+              <TableHead className="text-right">Dipesan</TableHead>
+              <TableHead className="text-right">Tersedia</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => {
+              const product = names.get(row.productId);
+              const short = (toMinor(row.available) ?? 0n) < 0n;
+              return (
+                <TableRow key={row.productId}>
+                  <TableCell>
+                    <p className="text-sm font-medium">{product?.name ?? "—"}</p>
+                    <p className="text-xs text-muted tabular-nums">
+                      <SkuText value={product?.sku ?? null} fallback="—" />
+                    </p>
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums">
+                    {formatQty(row.physical)}
+                  </TableCell>
+                  <TableCell className="text-right text-sm tabular-nums">
+                    {formatQty(row.reserved)}
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "text-right text-sm font-semibold tabular-nums",
+                      short ? "text-danger" : "text-success",
+                    )}
+                  >
+                    {formatQty(row.available)}
+                    <span className="block text-xs font-medium">
+                      {short ? "kurang" : "cukup"}
+                    </span>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </Card>
   );
 }
 

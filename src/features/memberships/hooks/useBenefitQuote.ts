@@ -41,6 +41,7 @@ export function useBenefitQuote({
   lines,
   packages = [],
   at = null,
+  invoiceId = null,
   enabled = true,
 }: {
   customerId: string | null;
@@ -52,6 +53,11 @@ export function useBenefitQuote({
   packages?: BenefitQuotePackage[];
   /** The instant quotas are judged at — the invoice date; null = now. */
   at?: string | null;
+  /**
+   * THE FAKTUR BEING EDITED (5 December 2026) — the jatah it already spent is
+   * handed back, so its own rows are offered what they hold.
+   */
+  invoiceId?: string | null;
   enabled?: boolean;
 }) {
   const [quote, setQuote] = useState<BenefitQuoteResponse | null>(null);
@@ -71,8 +77,9 @@ export function useBenefitQuote({
         lines,
         packages.map((pkg) => [pkg.ref, pkg.planId, pkg.petId, pkg.startDate]),
         at,
+        invoiceId,
       ]),
-    [customerId, lines, packages, at],
+    [customerId, lines, packages, at, invoiceId],
   );
 
   const active = enabled && Boolean(customerId) && lines.length > 0;
@@ -103,6 +110,7 @@ export function useBenefitQuote({
         lines,
         ...(packages.length > 0 ? { packages } : {}),
         ...(at ? { at } : {}),
+        ...(invoiceId ? { invoiceId } : {}),
       })
       .then((result) => {
         if (live) {

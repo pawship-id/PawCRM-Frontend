@@ -277,6 +277,76 @@ describe("BookingDetailScreen — the header", () => {
     expect(await screen.findByText(/ada di keranjang/i)).toBeInTheDocument();
   });
 
+  /*
+    "TERTAHAN DI KERANJANG MANA?" (4 December 2026): the page names the basket
+    holding the booking, and a role with `bookings:releaseCart` can let it go.
+  */
+  describe("the basket holding it", () => {
+    const held = () =>
+      booking({
+        pulledToCartAt: "2026-12-02T07:00:00.000Z",
+        cartHolder: {
+          state: "cart",
+          carts: [
+            {
+              _id: "cart-3",
+              label: "Keranjang 3 (Bu Rina)",
+              status: "held",
+              statusLabel: "disimpan",
+              syncOnline: false,
+              branchId: "br-1",
+              branchName: "Klampis",
+              shiftId: "sh-1",
+              shiftNumber: "SH-0123",
+              shiftClosed: true,
+              cashierName: "Budi",
+              updatedAt: "2026-12-02T07:00:00.000Z",
+            },
+          ],
+        },
+      });
+
+    it("names the basket, its cashier and its closed shift", async () => {
+      bookings.getById.mockResolvedValue(held());
+
+      show();
+
+      expect(await screen.findByText("Keranjang 3 (Bu Rina)")).toBeInTheDocument();
+      expect(screen.getByText(/kasir Budi · shift SH-0123 \(sudah ditutup\)/)).toBeInTheDocument();
+    });
+
+    it("lets the booking go after a confirmation", async () => {
+      const user = userEvent.setup();
+      bookings.getById.mockResolvedValue(held());
+      bookings.releaseCart.mockResolvedValue(booking({ cartHolder: null }));
+
+      show();
+
+      await user.click(await screen.findByRole("button", { name: /lepas dari keranjang/i }));
+      const dialog = await screen.findByRole("dialog");
+      await user.click(within(dialog).getByRole("button", { name: /lepas dari keranjang/i }));
+
+      await waitFor(() => expect(bookings.releaseCart).toHaveBeenCalledWith("bk-1"));
+      await waitFor(() =>
+        expect(screen.queryByText("Keranjang 3 (Bu Rina)")).not.toBeInTheDocument(),
+      );
+    });
+
+    it("hides the release from a role without bookings:releaseCart", async () => {
+      bookings.getById.mockResolvedValue(held());
+
+      show({
+        isSuperAdmin: false,
+        permissions: [{ feature: "bookings", actions: ["read", "update"] }],
+      });
+
+      expect(await screen.findByText("Keranjang 3 (Bu Rina)")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: /lepas dari keranjang/i }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("says who wrote the booking down, with their role", async () => {
     show();
 

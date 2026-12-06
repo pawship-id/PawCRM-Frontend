@@ -66,6 +66,37 @@ const ACTION_META: Record<string, ActionMeta> = {
     tone: "danger",
     category: "penjualan",
   },
+  // Pesanan (3 December 2026).
+  sales_order_create: {
+    label: "Pesanan dibuat",
+    tone: "neutral",
+    category: "penjualan",
+  },
+  sales_order_update: {
+    label: "Pesanan diubah",
+    tone: "warning",
+    category: "penjualan",
+  },
+  sales_order_deposit: {
+    label: "Uang muka pesanan diterima",
+    tone: "success",
+    category: "penjualan",
+  },
+  sales_order_invoice: {
+    label: "Pesanan dijadikan faktur",
+    tone: "success",
+    category: "penjualan",
+  },
+  sales_order_reopen: {
+    label: "Pesanan dibuka lagi",
+    tone: "warning",
+    category: "penjualan",
+  },
+  sales_order_cancel: {
+    label: "Pesanan dibatalkan",
+    tone: "danger",
+    category: "penjualan",
+  },
 
   purchase_invoice_create: {
     label: "Faktur pembelian dicatat",
@@ -368,6 +399,11 @@ const ACTION_META: Record<string, ActionMeta> = {
     tone: "warning",
     category: "pengaturan",
   },
+  hotel_settings_updated: {
+    label: "Pengaturan hotel diubah",
+    tone: "warning",
+    category: "pengaturan",
+  },
   groomer_app_settings_updated: {
     label: "Pengaturan aplikasi groomer diubah",
     tone: "warning",
@@ -421,6 +457,7 @@ export function actionTone(action: string): ActionTone {
  */
 const ENTITY_HREF: Partial<Record<string, (id: string) => string>> = {
   customer_invoice: (id) => `/dashboard/sales/invoice/${id}`,
+  sales_order: (id) => `/dashboard/sales/orders/${id}`,
   purchase_invoice: (id) => `/dashboard/purchasing/payables/${id}`,
   goods_receipt: (id) => `/dashboard/purchasing/receipts/${id}`,
   purchase_return: (id) => `/dashboard/purchasing/returns/${id}`,

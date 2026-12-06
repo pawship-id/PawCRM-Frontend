@@ -67,3 +67,13 @@ export const BILLING_BADGES: Record<
   },
   not_due: null,
 };
+
+/**
+ * Where "Tagih di kasir" goes (4 December 2026): the till opens with this
+ * booking pulled into the basket, the way a hotel stay's "Bayar di kasir"
+ * always did. It used to be a bare link to the till, which left the cashier
+ * looking at an empty basket and no hint of what to do next.
+ */
+export function bookingKasirPath(booking: Pick<Booking, "_id" | "customerId">): string {
+  return `/dashboard/pos?booking=${booking._id}&customer=${booking.customerId}`;
+}

@@ -47,8 +47,9 @@ export function PosBookingBanner({
       <p className="min-w-0 flex-1 text-sm text-foreground">
         {count > 0 && (
           <>
-            <span className="font-medium tabular-nums">{count} booking</span> hari
-            ini belum ditarik ke keranjang.
+            {/* Not "hari ini" any more: the list reaches back (4 December 2026). */}
+            <span className="font-medium tabular-nums">{count} booking</span> belum
+            ditarik ke keranjang.
           </>
         )}
         {count > 0 && tripCount > 0 && " "}

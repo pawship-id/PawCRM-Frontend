@@ -77,7 +77,8 @@ export interface ValidationDetail {
   /** A price refused for a missing "Dipilih staf" choice — which card (17 September 2026). */
   optionId?: string;
   /** A price refused because the customer's zone is unknown — why. */
-  zoneReason?: "customer_location_missing" | "branch_location_missing" | "outside_zones";
+  zoneReason?:
+    "customer_location_missing" | "branch_location_missing" | "outside_zones";
 }
 
 /** Payload of GET /api/health. */
@@ -649,6 +650,12 @@ export interface TenantSettings {
   antarJemput?: AntarJemputSettings;
 
   /**
+   * Layanan › Hotel › Pengaturan — what a night pays staff (21 November 2026).
+   * Absent until saved once; WRITTEN WHOLE like `grooming`.
+   */
+  hotel?: HotelSettings;
+
+  /**
    * What the groomer's phone app may show and do (8 October 2026) — a SIBLING of
    * `grooming`, not a key inside it, so the grooming screen's whole-object save
    * cannot reset these. Absent until saved once, and both OFF until then.
@@ -754,6 +761,39 @@ export interface AntarJemputSettings {
   commission: {
     service: AntarJemputCommissionRule;
     addon: AntarJemputCommissionRule;
+  };
+}
+
+/**
+ * Layanan › Hotel › Pengaturan (21 November 2026) — mirrors
+ * hotelSettings.schema.js. The night's pool is `service`; `split` says whether
+ * the whole night goes to the day's PIC or is shared by tahapan weight.
+ */
+export interface HotelSettings {
+  commission: {
+    service: {
+      mode: "none" | "fixed" | "size_nominal" | "percentage";
+      percent: number;
+      fixed: number;
+      /** Rp per night, keyed by size option `_id`. */
+      sizeNominal: Record<string, number>;
+    };
+    split: "night_pic" | "by_step";
+    addon: {
+      mode: "none" | "percentage" | "fixed";
+      percent: number;
+      fixed: number;
+    };
+  };
+  /**
+   * KEGIATAN HARIAN (BO, 21 November 2026) — the tahapan every NEW hotel
+   * service starts with, in a service's own three arrays (by position). Names
+   * come from the one tahapan list. Each service may change its own after.
+   */
+  defaultSteps: {
+    sessions: string[];
+    sessionWeights: number[];
+    sessionTimes: (string | null)[];
   };
 }
 
@@ -1727,12 +1767,7 @@ export interface CustomerListQuery {
  * and indexed.
  */
 export type CustomerSort =
-  | "newest"
-  | "oldest"
-  | "codeAsc"
-  | "codeDesc"
-  | "nameAsc"
-  | "nameDesc";
+  "newest" | "oldest" | "codeAsc" | "codeDesc" | "nameAsc" | "nameDesc";
 
 /**
  * What GET /api/customers/stats answers — the numbers on the Pelanggan header's
@@ -1810,11 +1845,7 @@ export interface DormantCustomerList {
  * `service` is a service with no kelompok set.
  */
 export type CustomerHistoryKind =
-  | ServiceKind
-  | "service"
-  | "product"
-  | "membership"
-  | "invoice";
+  ServiceKind | "service" | "product" | "membership" | "invoice";
 
 /** Where a Riwayat row was written: the till, or the invoice book. */
 export type CustomerHistorySource = "pos" | "invoice";
@@ -1849,7 +1880,8 @@ export interface CustomerHistoryRow {
 }
 
 /** Orderings GET /api/customers/history accepts — the server's `HISTORY_SORTS`. */
-export type CustomerHistorySort = "dateDesc" | "dateAsc" | "amountDesc" | "amountAsc";
+export type CustomerHistorySort =
+  "dateDesc" | "dateAsc" | "amountDesc" | "amountAsc";
 
 /** Query for GET /api/customers/history. Dates are `yyyy-mm-dd`. */
 export interface CustomerHistoryQuery {
@@ -2011,6 +2043,12 @@ export interface PosXReport {
     /** The part that moved no money — a lowered bill or credit kept for later. */
     nonCash?: string;
   };
+  /**
+   * Uang muka pesanan taken this shift (Pesanan, 3 December 2026). Money in the
+   * drawer and inside `takings` / the channel rows, but NOT a sale — `netSales`
+   * already leaves it out. Absent from an older server.
+   */
+  orderDeposits?: { count: number; total: string };
   totals: {
     takings: string;
     /** Gross sales less every return — the headline figure on a till report. */
@@ -2155,7 +2193,11 @@ export interface PosItem {
   /** The line bills a booking. */
   fromBooking?: boolean;
   /** The booking's agreed pick — main line only. "Sesuai booking" when it equals `benefit`. */
-  plannedBenefit?: { membershipId: string; benefitId: string; optionId: string | null } | null;
+  plannedBenefit?: {
+    membershipId: string;
+    benefitId: string;
+    optionId: string | null;
+  } | null;
   /** A booking add-on agreed "Tanpa member" — the till does not auto-apply it. */
   plannedNoBenefit?: boolean;
   /**
@@ -2647,7 +2689,22 @@ export interface PosCatalogItem {
    * by the animal. Empty on a service nobody attached anything to.
    */
   addons?: PosCatalogAddon[];
-  stock: { qty: string; state: PosStockState } | null;
+  /**
+   * PESANAN (3 December 2026): `qty` is TERSEDIA — the shelf less what open
+   * orders hold — and may be negative. `physical` and `reserved` say how it
+   * was reached; absent on the offline snapshot and on an older server.
+   */
+  stock: {
+    qty: string;
+    state: PosStockState;
+    physical?: string;
+    reserved?: string;
+  } | null;
+  /**
+   * Nothing tersedia (Pesanan). The tile still adds — the basket becomes a
+   * pesanan at Bayar. Absent offline and on an older server.
+   */
+  orderOnly?: boolean;
   /**
    * WHETHER THE TILL MAY ADD THIS RIGHT NOW — which is NOT `stock.state !==
    * "out"`.
@@ -3562,11 +3619,48 @@ export interface Booking {
    */
   related?: BookingRelated[];
   /**
-   * ONLY ON `GET /bookings/:id` — what the bill (faktur, or the till's sale)
-   * took off this booking's lines by membership and promo (20 November 2026).
-   * Null until something bills it. See `BookingBilledDiscounts`.
+   * What the bill (faktur, or the till's sale) took off this booking's lines
+   * by membership and promo (20 November 2026). Null until something bills
+   * it. On `GET /bookings/:id` and, since 5 December 2026, on list rows too
+   * (the board's Nilai). See `BookingBilledDiscounts`.
    */
   billedDiscounts?: BookingBilledDiscounts | null;
+  /**
+   * PERKIRAAN DISKON MEMBER & PROMO (5 December 2026) — what the bill will
+   * take off on top of `netAmount` when it is billed, from the same quote the
+   * till asks (the booking's plan pinned). Null = not estimated yet. Read only
+   * while the booking is unbilled; once billed, `billedDiscounts` is the truth.
+   */
+  plannedDiscounts?: BookingPlannedDiscounts | null;
+  /**
+   * ONLY ON `GET /bookings/:id` — the unpaid till basket(s) holding this
+   * booking (4 December 2026, "tertahan di keranjang mana?"). Null when no
+   * basket holds it. `orphan`: marked as in a basket, but none is left.
+   */
+  cartHolder?: BookingCartHolder | null;
+}
+
+/** One unpaid basket holding a booking — see `Booking.cartHolder`. */
+export interface BookingCartHolderCart {
+  _id: string;
+  /** "Keranjang 3 (Bu Rina)". */
+  label: string;
+  status: "active" | "held" | "open";
+  /** "sedang dibuka di layar kasir", "disimpan", "tagihan terbuka". */
+  statusLabel: string;
+  syncOnline: boolean;
+  branchId: string | null;
+  branchName: string | null;
+  shiftId: string | null;
+  shiftNumber: string | null;
+  shiftClosed: boolean;
+  cashierName: string | null;
+  updatedAt: string | null;
+}
+
+export interface BookingCartHolder {
+  state: "cart" | "orphan";
+  carts: BookingCartHolderCart[];
 }
 
 /**
@@ -3578,6 +3672,16 @@ export interface BookingBilledDiscounts {
   via: "invoice" | "pos";
   documentNumber: string | null;
   lines: BookingBilledLine[];
+}
+
+/** See `Booking.plannedDiscounts`. Amounts as decimal strings. */
+export interface BookingPlannedDiscounts {
+  membership: string | null;
+  /** "Jatah Grooming Basic 1/4", "Member · Diskon 10%". */
+  membershipLabels: string[];
+  promo: string | null;
+  promoNames: string[];
+  estimatedAt: string | null;
 }
 
 /** One booking line as the bill priced it — matched by `refId` + `parentServiceId`. */
@@ -3825,7 +3929,228 @@ export interface BookingAddon {
     distanceKm: number | null;
     unit: VisitFeeUnit;
   } | null;
+  /** Whether staff earn on it — a hotel add-on goes on the checklist when true. */
+  commissionable?: boolean;
+  /** The sale that billed it — set once it has been paid for. */
+  posTransactionId?: string | null;
+  /** A HOTEL add-on's count (21 November 2026). `price` is the whole run. */
+  hotel?: HotelAddonCount | null;
 }
+
+/** How a hotel add-on is counted — per night from a date, or a number of times on a day. */
+export interface HotelAddonCount {
+  unit: "night" | "time";
+  unitPrice: string;
+  qty: number;
+  date: string;
+  time: string | null;
+}
+
+/** One tahapan of a stay, done every night at its clock time. */
+export interface HotelStepTime {
+  stepName: string;
+  time: string | null;
+  weight: number | null;
+}
+
+export interface HotelStayTask {
+  _id: string;
+  key: string;
+  kind: "step" | "medicine" | "addon";
+  doneBy: string;
+  doneAt: string;
+}
+
+export interface HotelStayDay {
+  _id?: string;
+  date: string;
+  picUserId: string | null;
+  tasks: HotelStayTask[];
+}
+
+export interface HotelCare {
+  food: "owner" | "hotel";
+  portion: string | null;
+  medicine: string | null;
+  medicineTime: string | null;
+  behaviour: string | null;
+}
+
+/**
+ * A NIGHT IN THE HOTEL, on its booking (21 November 2026) — mirrors
+ * hotelStay.schema.js. Dates are the shop's calendar, "YYYY-MM-DD".
+ */
+export interface HotelStay {
+  checkInDate: string;
+  checkOutDate: string;
+  leftDate: string | null;
+  arrivalTime: string | null;
+  pickupTime: string | null;
+  checkedInAt: string | null;
+  checkedOutAt: string | null;
+  roomTypeId: string;
+  roomTypeName: string;
+  roomMode: "numbered" | "zone";
+  unitId: string | null;
+  unitCode: string | null;
+  nightPrice: string;
+  nightCatalogPrice: string | null;
+  care: HotelCare;
+  stepTimes: HotelStepTime[];
+  days: HotelStayDay[];
+  conditionIn: string | null;
+  conditionOut: string | null;
+  belongingsNote: string | null;
+  billedAmount: string | null;
+  billedMain?: string | null;
+  /** One row per sale that billed part of the stay. */
+  bills?: HotelStayBill[];
+  /** Goods and charges rung up with the stay — "Barang selama menginap". */
+  purchases?: HotelStayPurchase[];
+}
+
+export interface HotelStayBill {
+  posTransactionId: string;
+  transactionNumber: string | null;
+  amount: string;
+  addonIds: string[];
+  at: string;
+}
+
+/** One commission row of a stay — a night, a tahapan, or an add-on done. */
+export interface HotelStayCommissionRow {
+  _id: string;
+  date: string | null;
+  userId: string;
+  userName: string | null;
+  label: string | null;
+  kind: "night" | "addon";
+  amount: string;
+  status: "pending" | "approved" | "paid" | "accrued";
+}
+
+export interface HotelStayPurchase {
+  posTransactionId: string;
+  name: string;
+  qty: string;
+  amount: string;
+  at: string;
+}
+
+/** Worked out on the server for every screen that shows a stay. */
+export interface HotelStayFacts {
+  nights: number;
+  /** The day the animal goes (or went) home. */
+  end: string;
+  /** Today on the shop's calendar. */
+  today: string;
+  /** What the till would still bill: net − already billed. */
+  unbilledAmount: string;
+  /** Its unbilled part is sitting in a till basket right now. */
+  inCart: boolean;
+  priceEdited: boolean;
+}
+
+/** A booking that is a stay — `stay` is set. */
+export type HotelStayBooking = Booking & {
+  stay: HotelStay;
+  stayFacts: HotelStayFacts;
+};
+
+/** One item of a day's checklist, as /hotel/tasks returns it. */
+export interface HotelDayItem {
+  key: string;
+  kind: "step" | "medicine" | "addon";
+  label: string;
+  detail?: string;
+  time: string | null;
+  weight: number | null;
+  addonId?: string;
+  doneBy: string | null;
+  doneAt: string | null;
+}
+
+export interface HotelTasks {
+  date: string;
+  stays: {
+    _id: string;
+    bookingNumber: string | null;
+    petName: string | null;
+    customerName: string | null;
+    roomTypeName: string;
+    unitCode: string | null;
+    picUserId: string | null;
+    items: HotelDayItem[];
+  }[];
+}
+
+export type HotelAvailability =
+  | {
+      mode: "zone";
+      capacity: number;
+      used: number;
+      free: number;
+      closed: boolean;
+    }
+  | {
+      mode: "numbered";
+      petsPerUnit: number;
+      units: {
+        _id: string;
+        code: string;
+        underRepair: boolean;
+        used: number;
+        free: boolean;
+      }[];
+    };
+
+export interface HotelAddonInput {
+  _id?: string;
+  serviceId: string;
+  unitPrice?: string | null;
+  qty?: number;
+  date?: string;
+  time?: string | null;
+  discount?: { mode: "percent" | "amount"; value: string } | null;
+}
+
+export interface HotelStayPetInput {
+  petId: string;
+  serviceId: string;
+  roomTypeId: string;
+  unitId?: string | null;
+  choices?: { optionId: string; code: string }[];
+  nightPrice?: string | null;
+  discount?: { mode: "percent" | "amount"; value: string } | null;
+  bookingDiscount?: { mode: "percent" | "amount"; value: string } | null;
+  addons?: HotelAddonInput[];
+  care?: Partial<HotelCare>;
+  stepTimes?: { stepName: string; time: string | null }[];
+  internalNotes?: string | null;
+}
+
+export interface CreateHotelStaysInput {
+  branchId: string;
+  customerId: string;
+  checkInDate: string;
+  arrivalTime?: string | null;
+  checkOutDate: string;
+  pickupTime?: string | null;
+  notes?: string | null;
+  pets: HotelStayPetInput[];
+}
+
+export type UpdateHotelStayInput = Partial<
+  Omit<HotelStayPetInput, "petId"> & {
+    checkInDate: string;
+    checkOutDate: string;
+    arrivalTime: string | null;
+    pickupTime: string | null;
+    conditionIn: string | null;
+    conditionOut: string | null;
+    belongingsNote: string | null;
+  }
+>;
 
 /**
  * ONE ANIMAL IN THE VAN, named (23 September 2026) — with the size it was when
@@ -4054,11 +4379,7 @@ export interface CommissionRecapQuery {
  *   mixed    — the row's turns disagree; shown as such, never picked for payment
  */
 export type CommissionStatus =
-  | "pending"
-  | "approved"
-  | "paid"
-  | "reversed"
-  | "mixed";
+  "pending" | "approved" | "paid" | "reversed" | "mixed";
 
 /** A row's address — one booking × one groomer. */
 export interface CommissionRowKey {
@@ -4102,7 +4423,8 @@ export interface CommissionRowsResult {
 }
 
 /** Cabang and Status stopped sorting on 20 October 2026 (BO). */
-export type CommissionSort = "bookingDate" | "groomer" | "basisAmount" | "amount";
+export type CommissionSort =
+  "bookingDate" | "groomer" | "basisAmount" | "amount";
 
 export interface CommissionRowsQuery {
   branchId?: string;
@@ -4115,6 +4437,8 @@ export interface CommissionRowsQuery {
   dateFrom?: string;
   dateTo?: string;
   status?: CommissionStatus | "";
+  /** Grooming (with antar-jemput) or Hotel (21 November 2026). */
+  serviceKind?: "grooming" | "hotel" | "";
   q?: string;
   sort?: CommissionSort;
   dir?: "asc" | "desc";
@@ -4365,6 +4689,8 @@ export type BookingLocation = "in_store" | "in_home";
 export interface BookingBelonging {
   _id: string;
   name: string;
+  /** How many — "Mangkok × 2" (hotel). */
+  qty?: number;
   checkedInAt: string | null;
   checkedOutAt: string | null;
   checkedInBy: string | null;
@@ -4757,7 +5083,8 @@ export interface ZoneSnapshot {
 }
 
 /** Where a card's values come from — see `VariantOption`. */
-export type VariantOptionSource = "species" | "size" | "furType" | "zone" | "staff";
+export type VariantOptionSource =
+  "species" | "size" | "furType" | "zone" | "staff";
 
 /** A value of a "Dipilih staf" card. */
 export interface VariantOptionValue {
@@ -4790,7 +5117,7 @@ export interface VariantOption {
    * `one_way` ("Antar / Jemput") and `round_trip` ("Antar + Jemput"), fixed,
    * answered by the trip somebody picks. Null on every other card.
    */
-  systemKey?: "trip" | null;
+  systemKey?: "trip" | "roomType" | null;
   values: VariantOptionValue[];
   sortOrder: number;
   /** What a service's `variantAxes` uses for this card. */
@@ -4864,7 +5191,7 @@ export interface ServiceVariant {
  * `per_visit` is stored and shown; billing still charges per animal until the
  * antar-jemput feature that needs it arrives.
  */
-export type ServiceBillingUnit = "per_pet" | "per_visit";
+export type ServiceBillingUnit = "per_pet" | "per_visit" | "per_night";
 
 export interface Service {
   _id: string;
@@ -4919,6 +5246,15 @@ export interface Service {
    * exactly 100 — the server refuses anything else.
    */
   sessionWeights: number[];
+  /**
+   * A HOTEL tahapan's default clock time (21 November 2026), position for
+   * position with `sessions` — "HH:mm" or null for "whenever". `[]` = none.
+   */
+  sessionTimes?: (string | null)[];
+  /** The room types a HOTEL service is sold in — "Berlaku untuk". */
+  roomTypeIds?: string[];
+  /** Jenis hewan (species ids) a hotel service takes; empty = every kind (23 November 2026). */
+  petTypeIds?: string[];
   /** `true` means every branch, now and as new ones open — `branchIds` is []. */
   allBranches: boolean;
   branchIds: string[];
@@ -5014,8 +5350,11 @@ export interface ServiceVariantInput {
   zoneId?: string | null;
   choices?: VariantChoice[];
   price: string;
-  /** Required: a variant service has no service-level duration. */
-  durationMin: number;
+  /**
+   * Required: a variant service has no service-level duration. Null only on a
+   * HOTEL service, which bills by the night (21 November 2026).
+   */
+  durationMin: number | null;
   /** Omitted = on. */
   isActive?: boolean;
 }
@@ -5053,6 +5392,12 @@ export interface CreateServiceInput {
   sessions?: string[];
   /** See `Service.sessionWeights`. `[]` = split evenly. */
   sessionWeights?: number[];
+  /** See `Service.sessionTimes`. */
+  sessionTimes?: (string | null)[];
+  /** See `Service.roomTypeIds`. */
+  roomTypeIds?: string[];
+  /** Jenis hewan (species ids) a hotel service takes; empty = every kind (23 November 2026). */
+  petTypeIds?: string[];
   allBranches?: boolean;
   branchIds?: string[];
   serviceType?: ServiceType;
@@ -5092,6 +5437,12 @@ export interface UpdateServiceInput {
   sessions?: string[];
   /** See `Service.sessionWeights`. `[]` = split evenly. */
   sessionWeights?: number[];
+  /** See `Service.sessionTimes`. */
+  sessionTimes?: (string | null)[];
+  /** See `Service.roomTypeIds`. */
+  roomTypeIds?: string[];
+  /** Jenis hewan (species ids) a hotel service takes; empty = every kind (23 November 2026). */
+  petTypeIds?: string[];
   allBranches?: boolean;
   branchIds?: string[];
   serviceType?: ServiceType;
@@ -5227,6 +5578,17 @@ export interface ServiceStep {
   sortOrder: number;
   /** Retired steps cannot be added to a service; a service holding one keeps it. */
   isActive: boolean;
+  /** Estimasi in minutes; null when not filled in (22 November 2026). */
+  estimateMinutes?: number | null;
+  /** Jam default (hotel), "HH:mm" — prefills a hotel step's time; null = none. */
+  hotelTime?: string | null;
+  /** Catatan — optional free text (22 November 2026). */
+  note?: string | null;
+  /**
+   * Dipakai di (23 November 2026). Missing on a step stored before the field —
+   * read it through `stepUsedIn`, which treats that as every kind.
+   */
+  usedIn?: ServiceKind[];
   createdBy: string | null;
   deletedAt: string | null;
   createdAt: string;
@@ -5260,6 +5622,60 @@ export interface Zone {
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A hotel room type, as /api/hotel-room-types returns it (21 November 2026).
+ * `numbered` holds units with codes; `zone` holds up to `capacity` animals.
+ */
+export type HotelRoomTypeMode = "numbered" | "zone";
+
+export interface HotelRoomUnit {
+  _id?: string;
+  code: string;
+  underRepair: boolean;
+}
+
+export interface HotelRoomType {
+  _id: string;
+  tenantId: string;
+  branchId: string;
+  name: string;
+  petTypeIds: string[];
+  mode: HotelRoomTypeMode;
+  units: HotelRoomUnit[];
+  petsPerUnit: number;
+  capacity: number;
+  closed: boolean;
+  facilities: string | null;
+  isActive: boolean;
+  /** Animals it can take on one night, with nothing booked. */
+  usableCapacity: number;
+  deletedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HotelRoomTypeListQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  branchId?: string;
+  branchIds?: string[];
+  isActive?: boolean;
+}
+
+export interface HotelRoomTypeInput {
+  branchId: string;
+  name: string;
+  petTypeIds: string[];
+  mode: HotelRoomTypeMode;
+  units?: HotelRoomUnit[];
+  petsPerUnit?: number;
+  capacity?: number;
+  closed?: boolean;
+  facilities?: string | null;
+  isActive?: boolean;
 }
 
 export interface ZoneListQuery {
@@ -5296,6 +5712,10 @@ export interface CreateServiceStepInput {
   name: string;
   sortOrder?: number;
   isActive?: boolean;
+  estimateMinutes?: number | null;
+  hotelTime?: string | null;
+  note?: string | null;
+  usedIn?: ServiceKind[];
 }
 
 /** Body of PATCH /api/service-steps/:id. No `businessLineId`. */
@@ -5303,6 +5723,10 @@ export interface UpdateServiceStepInput {
   name?: string;
   sortOrder?: number;
   isActive?: boolean;
+  estimateMinutes?: number | null;
+  hotelTime?: string | null;
+  note?: string | null;
+  usedIn?: ServiceKind[];
 }
 
 /**
@@ -6290,10 +6714,7 @@ export type GoodsReceiptStatus = "pending" | "partial" | "received" | "closed";
 
 /** Where one line of a receipt stands. */
 export type GoodsReceiptLineStatus =
-  | "pending"
-  | "partial"
-  | "received"
-  | "cancelled";
+  "pending" | "partial" | "received" | "cancelled";
 
 /** `invoice`: the lines were copied from a supplier invoice and cannot change. */
 export type GoodsReceiptOrigin = "manual" | "invoice";
@@ -7648,7 +8069,8 @@ export type CustomerPaymentMethod = "cash" | "transfer" | "qris" | "edc";
  * automatically when a cashier settles with the Piutang method, inside the sale's
  * own transaction. `manual` is what PCR-030's create form will write.
  */
-export type CustomerInvoiceSource = "manual" | "pos_bridge" | "shopee_import" | "tiktok_import";
+export type CustomerInvoiceSource =
+  "manual" | "pos_bridge" | "shopee_import" | "tiktok_import";
 
 /** One payment against one receivable, as the detail read returns it. */
 export interface CustomerInvoicePayment {
@@ -7810,6 +8232,29 @@ export interface CustomerInvoiceListRow {
   isOverdue: boolean;
   paymentCount: number;
   notes: string | null;
+  /**
+   * THE PESANAN THIS FAKTUR FULFILS (3 December 2026) — set by "Jadikan faktur".
+   * Optional: absent on every faktur written before Pesanan existed.
+   */
+  salesOrderId?: string | null;
+  salesOrderNumber?: string | null;
+  /**
+   * The order's deposit, applied as a payment when it became this faktur
+   * (`deposit_applied`: Dr 2106 / Cr 1103). Its `amount` IS PART OF
+   * `paidAmount`, but it is NOT a `payments[]` row — the cash was counted when
+   * the deposit was taken. `reversedAt` is set when the faktur was cancelled.
+   */
+  depositApplied?: CustomerInvoiceDepositApplied | null;
+}
+
+/** See `CustomerInvoiceListRow.depositApplied`. */
+export interface CustomerInvoiceDepositApplied {
+  amount: string;
+  journalEntryId: string | null;
+  /** "JU/2612/0004" — on the detail read only. */
+  journalEntryNumber?: string | null;
+  at: string;
+  reversedAt: string | null;
 }
 
 /**
@@ -8014,14 +8459,22 @@ export interface PublicCustomerInvoice {
   >;
   totals: Pick<
     CustomerInvoiceTotals,
-    "subtotal" | "itemDiscount" | "invoiceDiscount" | "dpp" | "tax" | "grandTotal"
+    | "subtotal"
+    | "itemDiscount"
+    | "invoiceDiscount"
+    | "dpp"
+    | "tax"
+    | "grandTotal"
   > | null;
   otherCharges: Array<{ label: string; amount: string }>;
   total: string;
   paidAmount: string;
   outstandingAmount: string;
   payments: Array<
-    Pick<CustomerInvoicePayment, "paymentNumber" | "at" | "amount" | "channelName">
+    Pick<
+      CustomerInvoicePayment,
+      "paymentNumber" | "at" | "amount" | "channelName"
+    >
   >;
   notes: string | null;
   voidReason: string | null;
@@ -8340,7 +8793,10 @@ export interface UpdateCustomerInvoiceInput {
   /** Home-grooming trips to ADD, priced from each trip (11 October 2026). */
   homeTripIds?: string[];
   /** A discount on a trip ADDED by this edit; a kept trip row takes its row's. */
-  tripDiscounts?: Array<{ homeTripId: string; discount: TypedDiscountInput | null }>;
+  tripDiscounts?: Array<{
+    homeTripId: string;
+    discount: TypedDiscountInput | null;
+  }>;
   /** Absent keeps the typed discount; null removes it. */
   invoiceDiscount?: TypedDiscountInput | null;
   /** Absent keeps the stored charges; an array — even empty — replaces them. */
@@ -8427,15 +8883,13 @@ export interface CreateInvoiceItemInput {
    * could write a free invoice, so the amount is deliberately absent from this
    * shape; what the form quoted only ever drove its own preview.
    */
-  benefit?:
-    | {
-        /** A card the animal holds — or `packageRef`, a package on this same bill. */
-        membershipId?: string;
-        packageRef?: string;
-        benefitId: string;
-        optionId?: string | null;
-      }
-    | null;
+  benefit?: {
+    /** A card the animal holds — or `packageRef`, a package on this same bill. */
+    membershipId?: string;
+    packageRef?: string;
+    benefitId: string;
+    optionId?: string | null;
+  } | null;
   /**
    * A PACKAGE LINE (`kind: "membership"`, 19 November 2026). `refId` names the
    * plan; the card is issued with the bill, awaiting payment.
@@ -8492,7 +8946,10 @@ export interface CreateCustomerInvoiceInput {
    */
   homeTripIds?: string[];
   /** A discount per trip line, as a typed line would carry one (11 October 2026). */
-  tripDiscounts?: Array<{ homeTripId: string; discount: TypedDiscountInput | null }>;
+  tripDiscounts?: Array<{
+    homeTripId: string;
+    discount: TypedDiscountInput | null;
+  }>;
   /**
    * A pulled booking line's OWN discount, when the form changed it (12 October
    * 2026). The server adds the line's share of "Diskon seluruh booking".
@@ -8501,6 +8958,17 @@ export interface CreateCustomerInvoiceInput {
     bookingId: string;
     serviceId: string;
     discount: TypedDiscountInput | null;
+  }>;
+  /**
+   * THE POTONGAN CHOSEN ON A PULLED BOOKING LINE (5 December 2026) — the
+   * till's select. `benefit` absent = the booking's plan while it holds; null =
+   * "Tanpa member"; a pick = that card. `promoIds` as on a typed line.
+   */
+  bookingLinePicks?: Array<{
+    bookingId: string;
+    serviceId: string;
+    benefit?: CreateInvoiceItemInput["benefit"] | null;
+    promoIds?: string[] | null;
   }>;
   customerId: string;
   branchId: string;
@@ -8654,10 +9122,7 @@ export interface CustomerInvoiceListSummary {
  *   customerType — the Kategori pelanggan on the customer the INVOICE was raised
  *                  for (`customers.customerTypeId`).
  */
-export type RevenueBreakdownAxis =
-  | "category"
-  | "businessLine"
-  | "customerType";
+export type RevenueBreakdownAxis = "category" | "businessLine" | "customerType";
 
 /**
  * GET /api/customer-invoices/summary/breakdown/:axis — where the period's omzet
@@ -8845,7 +9310,13 @@ export type CashTransactionKind =
   | "other_income"
   | "pos_refund"
   /** What is left of a membership card, handed back. Read-only; the card owns it. */
-  | "membership_refund";
+  | "membership_refund"
+  /**
+   * A Pesanan's deposit (in) and its refund on cancel (out) — 3 December 2026.
+   * Read-only here: the order owns them, the server refuses edit/cancel.
+   */
+  | "order_deposit"
+  | "order_deposit_refund";
 
 export type CashTransactionDirection = "in" | "out";
 
@@ -8867,7 +9338,9 @@ export type CashTransactionDocumentType =
   | "customer_invoice"
   | "purchase_invoice"
   | "pos_return"
-  | "pet_membership";
+  | "pet_membership"
+  /** A Pesanan — `order_deposit` / `order_deposit_refund` (3 December 2026). */
+  | "sales_order";
 
 /**
  * One account line of an `expense` / `other_income` — what the money became.
@@ -9190,7 +9663,6 @@ export interface CancelCashTransactionInput {
   refundAccountId?: string;
   refundAt?: string;
 }
-
 
 /* ─────────────────────────────────────────────────────────────────────────────
    HOME GROOMING TRIP (10 October 2026)

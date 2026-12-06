@@ -13,6 +13,7 @@ import {
   summariseNewAnimals,
   summarisePeriod,
   toGroomingRows,
+  type GroomingFilters,
   type GroomingScope,
 } from "@/features/grooming/board";
 import type {
@@ -353,6 +354,45 @@ describe("filters, lens and sort", () => {
     ]);
   });
 
+  /* Status faktur (4 December 2026): the same answers as the Faktur column. */
+  it("narrows by status faktur, as the Faktur column reads it", () => {
+    const billed = toGroomingRows(
+      [
+        booking({ _id: "invoiced", status: "completed", pulledToInvoiceAt: "2026-09-13T10:00:00" }),
+        booking({ _id: "cart", status: "completed", pulledToCartAt: "2026-09-13T10:00:00" }),
+        booking({
+          _id: "paid",
+          status: "completed",
+          pulledToCartAt: "2026-09-13T10:00:00",
+          posTransactionId: "pos-1",
+        }),
+        booking({ _id: "unbilled", status: "completed" }),
+        booking({ _id: "upcoming", status: "confirmed" }),
+      ],
+      scope,
+    );
+    const keys = (billings: GroomingFilters["billings"]) =>
+      billed
+        .filter((row) => matchesFilters(row, { ...DEFAULT_FILTERS, billings }))
+        .map((row) => row.key);
+
+    expect(keys(["unbilled"])).toEqual(["unbilled"]);
+    expect(keys(["in_cart", "paid"])).toEqual(["cart", "paid"]);
+    expect(keys(["invoiced"])).toEqual(["invoiced"]);
+    expect(keys(["not_due"])).toEqual(["upcoming"]);
+    expect(keys([])).toHaveLength(5);
+    expect(countFilters({ ...DEFAULT_FILTERS, billings: ["paid"] })).toBe(1);
+  });
+
+  /* A filter stored before the field existed has no `billings` at all. */
+  it("treats a stored filter without status faktur as no filter", () => {
+    const old = { ...DEFAULT_FILTERS } as Partial<GroomingFilters>;
+    delete old.billings;
+
+    expect(countFilters(old as GroomingFilters)).toBe(0);
+    expect(rows.every((row) => matchesFilters(row, old as GroomingFilters))).toBe(true);
+  });
+
   it("orders by schedule by default, and by value either way", () => {
     expect(sortRows(rows, DEFAULT_SORT).map((row) => row.key)).toEqual(["early", "late"]);
     expect(sortRows(rows, "value_desc").map((row) => row.key)).toEqual(["early", "late"]);
@@ -413,16 +453,82 @@ describe("filters, lens and sort", () => {
       scope,
     );
 
+    /* Nilai is after every discount since 5 December 2026 — `value` and `net` agree. */
     expect(sortRows(priced, "value_desc").map((row) => row.key)).toEqual([
-      "dear",
       "cheap",
       "cheaper",
+      "dear",
     ]);
     expect(sortRows(priced, "value_desc", "net").map((row) => row.key)).toEqual([
       "cheap",
       "cheaper",
       "dear",
     ]);
+  });
+});
+
+describe("Nilai after every discount (5 December 2026, BO)", () => {
+  it("takes the estimated member and promo discounts off an unbilled booking", () => {
+    const [row] = toGroomingRows(
+      [
+        booking({
+          service: service({ price: "150000.0000" }),
+          netAmount: "150000.0000",
+          plannedDiscounts: {
+            membership: "100000.0000",
+            membershipLabels: ["Jatah Grooming 1/4"],
+            promo: "10000.0000",
+            promoNames: ["Flash Sale"],
+            estimatedAt: null,
+          },
+        }),
+      ],
+      scope,
+    );
+
+    expect(row.gross).toBe("150000.0000");
+    expect(row.value).toBe("40000.0000");
+    expect(row.net).toBe("40000.0000");
+    expect(summarisePeriod([row]).value).toBe("40000.0000");
+    expect(summarisePeriod([row]).unbilledValue).toBe("40000.0000");
+  });
+
+  it("reads the bill once billed, and ignores the estimate", () => {
+    const base = service({ price: "150000.0000" });
+    const [row] = toGroomingRows(
+      [
+        booking({
+          service: base,
+          netAmount: "150000.0000",
+          pulledToInvoiceAt: "2026-12-05T03:00:00.000Z",
+          plannedDiscounts: {
+            membership: "1.0000",
+            membershipLabels: [],
+            promo: null,
+            promoNames: [],
+            estimatedAt: null,
+          },
+          billedDiscounts: {
+            via: "invoice",
+            documentNumber: "INV-1",
+            lines: [
+              {
+                refId: base.serviceId,
+                parentServiceId: null,
+                discountAmount: "150000.0000",
+                membershipDiscount: "150000.0000",
+                benefitLabel: "Jatah Grooming",
+                promoDiscount: null,
+                promos: [],
+              },
+            ],
+          },
+        }),
+      ],
+      scope,
+    );
+
+    expect(row.value).toBe("0.0000");
   });
 });
 

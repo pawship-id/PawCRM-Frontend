@@ -1,4 +1,5 @@
 import { billingOf, type BillingState } from "@/features/booking/billing";
+import { valueAfterDiscounts } from "@/features/booking/bookingDiscounts";
 import { clockOf, dayOf, isoDate } from "@/features/booking/day";
 import type {
   Booking,
@@ -164,8 +165,14 @@ export interface GroomingRow {
   service: BookingMainService;
   addons: BookingAddon[];
   /** The service plus its add-ons, as a decimal string — BEFORE discount. */
+  gross: string;
+  /**
+   * AFTER EVERY DISCOUNT (5 December 2026, BO) — typed, membership and promo:
+   * the bill's own figures once billed, the server's estimate before
+   * (`valueAfterDiscounts`). What the Nilai column prints.
+   */
   value: string;
-  /** What the bill comes to, after the booking's own discounts. */
+  /** The same as `value` — the name Antar-Jemput's board reads. */
   net: string;
   /** Null when neither the service nor an add-on carries a duration. */
   durationMin: number | null;
@@ -208,13 +215,12 @@ export function toGroomingRows(
         booking,
         service,
         addons,
-        value: sumDecimals([
+        gross: sumDecimals([
           service.price,
           ...addons.map((addon) => addon.price),
         ]),
-        net:
-          booking.netAmount ??
-          sumDecimals([service.price, ...addons.map((addon) => addon.price)]),
+        value: valueAfterDiscounts(booking),
+        net: valueAfterDiscounts(booking),
         durationMin: minutes.length
           ? minutes.reduce((total, value) => total + value, 0)
           : null,
@@ -233,7 +239,7 @@ export function toGroomingRows(
 export interface PeriodSummary {
   /** Live grooming bookings — one animal each. */
   bookings: number;
-  /** Before any discount: a booking carries prices, not what was charged. */
+  /** After every discount — membership and promo included (5 December 2026). */
   value: string;
   /**
    * The value over the live bookings. A booking is one animal, so this is the
@@ -310,7 +316,7 @@ export function summarisePeriod(
         )
       : null,
     unbilledCount: unbilled.length,
-    /* What the bills will come to — after discount, unlike `value`. */
+    /* What the bills will come to — after every discount, like `value`. */
     unbilledValue: sumDecimals(unbilled.map((row) => row.net)),
     oldestUnbilledDays: oldest,
   };
@@ -436,6 +442,13 @@ export interface GroomingFilters {
    * board draws one of the two; the other stays empty and narrows nothing.
    */
   legs: TripLeg[];
+  /**
+   * STATUS FAKTUR (4 December 2026, on request) — the same five answers the
+   * table's Faktur column gives (`billingOf`), so the filter and the badge
+   * never disagree. `not_due` is the blank cell: work not finished yet, or
+   * cancelled.
+   */
+  billings: BillingState[];
 }
 
 export const DEFAULT_FILTERS: GroomingFilters = {
@@ -444,6 +457,7 @@ export const DEFAULT_FILTERS: GroomingFilters = {
   serviceIds: [],
   locations: [],
   legs: [],
+  billings: [],
 };
 
 export function countFilters(filters: GroomingFilters): number {
@@ -453,6 +467,7 @@ export function countFilters(filters: GroomingFilters): number {
     filters.serviceIds,
     filters.locations,
     filters.legs,
+    filters.billings ?? [],
   ].filter((values) => values.length > 0).length;
 }
 
@@ -488,6 +503,9 @@ export function matchesFilters(
     filters.groomerIds.length &&
     !row.groomers.some((who) => filters.groomerIds.includes(who._id))
   ) {
+    return false;
+  }
+  if (filters.billings?.length && !filters.billings.includes(row.billing)) {
     return false;
   }
 

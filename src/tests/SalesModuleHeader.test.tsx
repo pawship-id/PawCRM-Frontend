@@ -29,6 +29,7 @@ describe("SalesModuleHeader", () => {
 
     expect(tabNames()).toEqual([
       "Ringkasan",
+      "Pesanan",
       "Faktur",
       "E-commerce",
       "Retur",
@@ -38,6 +39,10 @@ describe("SalesModuleHeader", () => {
     expect(screen.getByRole("link", { name: "Ringkasan" })).toHaveAttribute(
       "href",
       "/dashboard/sales/summary",
+    );
+    expect(screen.getByRole("link", { name: "Pesanan" })).toHaveAttribute(
+      "href",
+      "/dashboard/sales/orders",
     );
     expect(screen.getByRole("link", { name: "Faktur" })).toHaveAttribute(
       "href",

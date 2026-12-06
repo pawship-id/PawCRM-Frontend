@@ -120,6 +120,8 @@ beforeEach(() => {
     report(mockedPos.closeShift.mock.calls.length > 0 ? CLOSED_SHIFT : OPEN_SHIFT),
   );
   mockedPos.closeShift.mockResolvedValue(CLOSED_SHIFT);
+  /* Tutup Kasir lists stranded baskets first (4 December 2026). */
+  mockedPos.unfinishedCarts.mockResolvedValue([]);
   mockedPos.listTransactions.mockResolvedValue(page([SALE]) as never);
   mockedPos.listShifts.mockResolvedValue(
     page([{ ...CLOSED_SHIFT, branchName: "Buloo 2", cashierName: "Owner" }]) as never,

@@ -21,6 +21,7 @@ import { onlineTransport, type CartTransport } from "../offline/transport";
 import { cartItemsAsInput } from "./cartInput";
 import { lotsAtQty, lotsWithOneMore } from "./lineLots";
 import { tillLots } from "../offline/tillApi";
+import { isLocalId } from "../offline/ids";
 
 export { cartItemsAsInput };
 
@@ -206,7 +207,12 @@ interface UsePosCartResult {
       } | null;
     }>,
   ) => Promise<boolean>;
-  pullBookings: (bookingIds: string[]) => Promise<void>;
+  /**
+   * Resolves with the server's refusal, or `null` once the bookings are in the
+   * basket — so the caller never announces a pull that did not happen
+   * (4 December 2026: the toast said "ditarik" while the basket stayed empty).
+   */
+  pullBookings: (bookingIds: string[]) => Promise<string | null>;
   /**
    * AN ADD-ON PICKED ALONE, HUNG ON THE GROOMING THE CASHIER CHOSE (21 October
    * 2026) — "Add-on ini untuk layanan yang mana?".
@@ -410,6 +416,44 @@ export function usePosCart(
     [cart, transports],
   );
 
+  /**
+   * THE BASKET A PULL CAN NAME (4 December 2026).
+   *
+   * Pulling a booking is a server act — it claims the booking — so it needs a
+   * basket the server knows. A basket kept ON THE DEVICE (a `local-…` id: left
+   * from offline selling, or adopted when the connection blipped) used to be
+   * sent as it was, refused by the id check, and the cashier saw nothing land.
+   * Now, while online, such a basket is MOVED to the server first — customer,
+   * lines, cart discount, biaya lain and note in one write — and the device
+   * copy is dropped, so the sale carries on as one basket.
+   */
+  const serverCartFor = useCallback(
+    async (current: PosTransaction | null): Promise<PosTransaction> => {
+      if (!current) return posService.createCart({});
+      if (!isLocalId(current._id)) return current;
+
+      const created = await posService.createCart({
+        customerId: current.customer?._id ?? current.customerId ?? undefined,
+      });
+      const moved = await posService.updateCart(created._id, {
+        items: cartItemsAsInput(current),
+        cartDiscount: current.cartDiscount
+          ? { mode: current.cartDiscount.mode, value: current.cartDiscount.value }
+          : null,
+        otherCharges: current.otherCharges ?? [],
+        note: current.note ?? null,
+      });
+
+      const device = transports.pick(current) as CartTransport & {
+        discard?: (id: string) => Promise<void>;
+      };
+      await device.discard?.(current._id).catch(() => undefined);
+      setCart(moved);
+      return moved;
+    },
+    [transports],
+  );
+
   const pullBookings = useCallback(
     async (bookingIds: string[]) => {
       setBusy(true);
@@ -422,19 +466,21 @@ export function usePosCart(
           already created one; this is here so the path does not depend on that
           staying true.
         */
-        const target = cart ?? (await posService.createCart({}));
+        const target = await serverCartFor(cart);
         setCart(await posService.pullBookings(target._id, bookingIds));
+        return null;
       } catch (err) {
-        setError(
+        const message =
           err instanceof ApiError
             ? (err.reason ?? err.message)
-            : "Booking gagal ditarik. Coba lagi.",
-        );
+            : "Booking gagal ditarik. Coba lagi.";
+        setError(message);
+        return message;
       } finally {
         setBusy(false);
       }
     },
-    [cart],
+    [cart, serverCartFor],
   );
 
   const attachAddon = useCallback(
@@ -471,7 +517,7 @@ export function usePosCart(
       let pulled: PosTransaction | null = null;
 
       try {
-        const target = cart ?? (await posService.createCart({}));
+        const target = await serverCartFor(cart);
         pulled = await posService.pullBookings(target._id, [host.bookingId]);
         setCart(pulled);
         setCart(
@@ -493,7 +539,7 @@ export function usePosCart(
         setBusy(false);
       }
     },
-    [cart, send],
+    [cart, send, serverCartFor],
   );
 
   /** The current lines, as the API wants them sent back. */

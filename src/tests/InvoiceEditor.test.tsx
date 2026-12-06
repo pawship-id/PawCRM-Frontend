@@ -789,8 +789,9 @@ describe("InvoiceEditor — the trip goes with its last grooming, and takes a di
   ─── POTONGAN ON A ROW ADDED HERE (20 November 2026) ─────────────────────────
 
   Faktur baru's treatment, which is the till's: the best benefit goes on by
-  itself and is sent by its ids; a kept row is never quoted (its jatah is
-  already spent by this invoice) and keeps what it was billed with.
+  itself and is sent by its ids. Since 5 December 2026 a kept row is quoted
+  too (with this faktur's own jatah handed back, `invoiceId`) and gets the
+  select — but is never given a card unasked.
 */
 describe("InvoiceEditor — benefit and promo on a new row, as at the till", () => {
   const candidate = {
@@ -826,7 +827,7 @@ describe("InvoiceEditor — benefit and promo on a new row, as at the till", () 
     );
   });
 
-  it("puts the best benefit on a new row by itself, quotes only that row, and sends its ids", async () => {
+  it("puts the best benefit on a new row by itself, leaves the kept rows as billed, and sends its ids", async () => {
     const user = userEvent.setup();
     renderEditor();
 
@@ -841,13 +842,17 @@ describe("InvoiceEditor — benefit and promo on a new row, as at the till", () 
     expect(
       await screen.findByRole("combobox", { name: /Potongan untuk Snack Kucing/ }),
     ).toBeInTheDocument();
-    /* Only the kept rows have no select. */
-    expect(screen.queryByRole("combobox", { name: /Potongan untuk Kalung/ })).toBeNull();
+    /* A kept row gets the select too, but no card it was not billed with. */
+    expect(
+      screen.getByRole("combobox", { name: /Potongan untuk Kalung/ }),
+    ).toHaveTextContent("Tanpa potongan");
 
     const asked = asMock(membershipService.quote).mock.calls.at(-1)?.[0] as {
+      invoiceId: string;
       lines: Array<{ refId: string }>;
     };
-    expect(asked.lines.map((one) => one.refId)).toEqual(["p77"]);
+    expect(asked.lines.map((one) => one.refId)).toContain("p77");
+    expect(asked.invoiceId).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Simpan faktur" }));
     await waitFor(() => expect(customerInvoiceService.update).toHaveBeenCalled());
@@ -861,5 +866,131 @@ describe("InvoiceEditor — benefit and promo on a new row, as at the till", () 
     });
     expect(body.items[0]).not.toHaveProperty("benefit");
     expect(body.items[0]).not.toHaveProperty("promoIds");
+  });
+});
+
+/*
+  ─── POTONGAN ON A KEPT ROW (5 December 2026, "samain kayak kasir") ──────────
+
+  A kept row opens on the card it was billed with, named in its select; a kept
+  booking row can be given the booking's jatah from the select; and the quote
+  is asked with this faktur's id so its own jatah is handed back.
+*/
+describe("InvoiceEditor — Potongan on a kept row, as at the till", () => {
+  const jatah = {
+    membershipId: "mem-1",
+    membershipNumber: "MBR-0007",
+    planName: "Paket VIP",
+    benefitId: "ben-1",
+    benefitLabel: "Grooming",
+    label: "Jatah Grooming 1/3",
+    kind: "quota",
+    optionId: null,
+    discount: "150000.0000",
+  };
+
+  beforeEach(() => {
+    jest.spyOn(promoService, "quote").mockResolvedValue({ lines: [] } as never);
+    jest.spyOn(membershipService, "quote").mockImplementation((async (input: {
+      lines: Array<{ ref: string | null; petId: string | null; bookingId?: string | null }>;
+    }) => ({
+      cards: [],
+      lines: input.lines.map((one) => ({
+        ref: one.ref,
+        petId: one.petId,
+        candidates: one.bookingId ? [jatah] : [],
+        /* The quote pins nothing on a row that says Tanpa potongan. */
+        recommended: null,
+        unavailable: [],
+        fromBooking: Boolean(one.bookingId),
+        plannedBenefit: one.bookingId
+          ? { membershipId: "mem-1", benefitId: "ben-1", optionId: null }
+          : null,
+      })),
+    })) as never);
+  });
+
+  it("names the card a kept row was billed with, and sends it back", async () => {
+    const user = userEvent.setup();
+    renderEditor(
+      invoice({
+        items: [
+          line(),
+          line({
+            kind: "service",
+            refId: "s1",
+            name: "Grooming Basic",
+            sku: null,
+            qty: "1.0000",
+            unitPrice: "150000.0000",
+            lineTotal: "150000.0000",
+            discount: {
+              mode: "amount",
+              value: "150000.0000",
+              resolvedAmount: "150000.0000",
+              source: "membership",
+              membershipId: "mem-1",
+              benefitId: "ben-1",
+              benefitLabel: "Jatah Grooming 1/3",
+            },
+            membershipDiscount: "150000.0000",
+            bookingId: "bk1",
+            petId: "pet1",
+            petName: "Miko",
+          } as never),
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByRole("combobox", { name: /Potongan untuk Grooming Basic/ }),
+    ).toHaveTextContent("Jatah Grooming 1/3");
+    expect(await screen.findByText("sesuai booking")).toBeInTheDocument();
+
+    const asked = asMock(membershipService.quote).mock.calls.at(-1)?.[0] as {
+      invoiceId: string;
+      lines: Array<{ refId: string; bookingId?: string }>;
+    };
+    expect(asked.invoiceId).toBe("inv1");
+    expect(asked.lines.find((one) => one.refId === "s1")).toMatchObject({ bookingId: "bk1" });
+
+    /* An edit elsewhere on the bill — the kept card rides along unchanged. */
+    const qty = screen.getByLabelText("Jumlah Kalung Nylon");
+    await user.clear(qty);
+    await user.type(qty, "3");
+    await user.click(screen.getByRole("button", { name: "Simpan faktur" }));
+    await waitFor(() => expect(customerInvoiceService.update).toHaveBeenCalled());
+    const [, body] = asMock(customerInvoiceService.update).mock.calls[0];
+    expect(body.items[1]).toMatchObject({
+      fromIndex: 1,
+      benefit: { membershipId: "mem-1", benefitId: "ben-1" },
+    });
+  });
+
+  it("lets a kept booking row take the booking's jatah from its select", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+
+    const select = await screen.findByRole("combobox", { name: /Potongan untuk Grooming Basic/ });
+    expect(select).toHaveTextContent("Tanpa potongan");
+    /* An old faktur billed without the jatah — said, never put on by itself. */
+    expect(
+      await screen.findByText(/1 booking di faktur ini punya jatah member yang belum terpotong/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Jatah belum terpotong: Jatah Grooming 1/3 (−Rp 150.000)"),
+    ).toBeInTheDocument();
+
+    await user.click(select);
+    await user.click(await screen.findByRole("option", { name: "Jatah Grooming 1/3" }));
+    expect(screen.queryByText(/belum terpotong/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Simpan faktur" }));
+    await waitFor(() => expect(customerInvoiceService.update).toHaveBeenCalled());
+    const [, body] = asMock(customerInvoiceService.update).mock.calls[0];
+    expect(body.items[1]).toMatchObject({
+      fromIndex: 1,
+      benefit: { membershipId: "mem-1", benefitId: "ben-1" },
+    });
   });
 });

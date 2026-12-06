@@ -26,7 +26,7 @@ export { useBookingBridge } from "./hooks/useBookingBridge";
 
 export { TodayScreen } from "./components/TodayScreen";
 export { BookingSessionSteps } from "./components/BookingSessionSteps";
-export { BILLING_BADGES, billingOf, type BillingState } from "./billing";
+export { BILLING_BADGES, billingOf, bookingKasirPath, type BillingState } from "./billing";
 export * from "./today";
 export { BookingDetailScreen } from "./components/BookingDetailScreen";
 export { HomeTripDetailScreen } from "./components/HomeTripDetailScreen";

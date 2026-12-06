@@ -77,11 +77,15 @@ import {
   potonganItemOf,
   promoLineOfRow,
   rowPotonganPatch,
+  matchesBookingPlan,
+  unusedBookingPlan,
   rowPromoOf,
   type InvoiceBenefitPick,
+  type RowPromo,
 } from "../invoicePromo";
 import { usePromoQuote } from "@/hooks/usePromoQuote";
 import { useBenefitQuote } from "@/features/memberships";
+import type { LinePromo } from "@/types/promo";
 import { InvoicePotonganSelect } from "./InvoicePotonganSelect";
 import {
   hasChoice,
@@ -150,7 +154,11 @@ interface EditLine {
    * row.
    */
   membershipShare?: string;
-  benefit?: { membershipId: string; benefitId: string; optionId?: string | null } | null;
+  /**
+   * THE PROMOS FROZEN ON A KEPT LINE — what its Potongan select shows while
+   * nobody re-picks (5 December 2026). A pick in the select replaces them.
+   */
+  keptPromos?: LinePromo[];
   /**
    * ─── POTONGAN ON A ROW ADDED HERE (20 November 2026) ─────────────────────
    *
@@ -158,7 +166,11 @@ interface EditLine {
    * itself (`pick`, quoted with its amount), a promo that beats an unlimited
    * benefit takes its place, and the row's "Potongan" select can change
    * either. `promoPick`: absent = automatic, `[]` = none, `[ids]` = those.
-   * A KEPT row never gets these — its benefit and promo stay as stored.
+   * A KEPT ROW HAS THEM TOO since 5 December 2026 ("samain kayak kasir"):
+   * `pick` starts at its stored card benefit, re-quoted with what this faktur
+   * holds handed back; `promoPick` absent keeps its frozen promo. A kept row
+   * is never given a card unasked (`noBenefit` starts true where it had none)
+   * — an edit to one row must not re-price the others behind somebody's back.
    */
   pick?: InvoiceBenefitPick | null;
   promoPick?: string[] | null;
@@ -346,7 +358,17 @@ export function InvoiceEditor({
           bookingShare: share,
           promoShare,
           membershipShare,
-          benefit,
+          keptPromos: item.promos ?? [],
+          /* The stored card benefit, as the select's pick (5 December 2026). */
+          pick: benefit
+            ? {
+                ...benefit,
+                packageRef: null,
+                amount: membershipShare,
+                benefitLabel: item.discount?.benefitLabel ?? null,
+              }
+            : null,
+          noBenefit: !benefit,
           choices: [],
           storedVariant: variantSummary(item),
         };
@@ -673,35 +695,47 @@ export function InvoiceEditor({
   /* The bookings' shares across the edit — shown once, under "Diskon item". */
   const bookingShares = sumDecimals(lines.map((line) => line.bookingShare));
   /*
-    ─── BENEFIT & PROMO ON THE ROWS ADDED HERE (20 November 2026) ────────────
+    ─── BENEFIT & PROMO ON EVERY ROW (20 November 2026; kept rows 5 December) ──
 
     Faktur baru's treatment, which is the till's — see `invoicePromo.ts`.
-    ONLY NEW ROWS ARE QUOTED FOR A BENEFIT: a kept row's jatah is already
-    spent in the ledger by this invoice, so quoting it again would count it
-    twice (and the quote has no "minus this invoice"). The server re-prices
-    the kept pick on save anyway. A trip's fee row takes neither.
+    KEPT ROWS ARE QUOTED TOO since 5 December 2026 ("samain kayak kasir"): the
+    quote is asked with `invoiceId`, so the jatah this faktur already spent is
+    handed back — the same tally the server hands back on save — and a kept
+    booking row is asked with its `bookingId` ("sesuai booking").
+
+    A KEPT ROW IS NEVER GIVEN A CARD UNASKED, nor has its card taken off by
+    the auto-apply: an edit to one row must not re-price the others behind
+    somebody's back. Its select offers the rest; the server re-prices on save.
+    A trip's fee row takes neither.
   */
-  const isNewPriced = (line: EditLine) =>
-    line.fromIndex === null &&
-    !line.tripId &&
-    (line.kind === "product" || line.kind === "service");
+  const isPriced = (line: EditLine) =>
+    !line.tripId && (line.kind === "product" || line.kind === "service");
+  const isKept = (line: EditLine) => line.fromIndex !== null;
+  /** The stored line a kept row bills — its booking and its parent service. */
+  const storedOf = (line: EditLine) =>
+    line.fromIndex !== null ? (invoice.items?.[line.fromIndex] ?? null) : null;
 
   const benefitRows = useMemo(
     () =>
-      lines.filter(isNewPriced).map((line) => ({
-        key: line.key,
-        kind: line.kind as "product" | "service",
-        refId: line.refId,
-        petId: line.petId,
-        qty: line.qty,
-        unitPrice: chargedPrice(line),
-        addonOf: null,
-        ride: Boolean(line.ride),
-        benefit: line.pick ?? null,
-        noBenefit: line.noBenefit,
-        discountValue: line.discountValue,
-      })),
-    [lines],
+      lines.filter(isPriced).map((line) => {
+        const stored = storedOf(line);
+        return {
+          key: line.key,
+          kind: line.kind as "product" | "service",
+          refId: line.refId,
+          petId: line.petId,
+          qty: line.qty,
+          unitPrice: chargedPrice(line),
+          addonOf: stored?.parentServiceId ?? null,
+          ride: Boolean(line.ride),
+          benefit: line.pick ?? null,
+          noBenefit: line.noBenefit,
+          bookingId: stored?.bookingId ?? null,
+          discountValue: line.discountValue,
+        };
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `storedOf` reads `invoice.items`
+    [lines, invoice.items],
   );
   const benefitQuoteLines = useMemo(
     () => invoiceBenefitQuoteLines(benefitRows),
@@ -713,11 +747,14 @@ export function InvoiceEditor({
     customerId: invoice.customerId || null,
     lines: benefitQuoteLines,
     at: invoice.invoiceDate ? new Date(invoice.invoiceDate).toISOString() : null,
+    /* What this faktur holds is handed back — see the note above. */
+    invoiceId: invoice._id,
   });
 
   /*
     THE BEST BENEFIT GOES ON BY ITSELF — once per answer, adjusted during
-    render like Faktur baru (no setState in an effect).
+    render like Faktur baru (no setState in an effect). On a kept row only
+    the figure of the card it already has is refreshed.
   */
   const [autoAppliedQuote, setAutoAppliedQuote] = useState<typeof benefitQuote>(null);
   if (benefitSettled && benefitQuote && benefitQuote !== autoAppliedQuote) {
@@ -728,9 +765,10 @@ export function InvoiceEditor({
         current.map((line) => {
           const sync = syncs.find((entry) => entry.key === line.key);
           if (!sync) return line;
+          if (isKept(line) && (!sync.benefit || !line.pick)) return line;
           return sync.benefit
             ? /* A card takes the line: no typed discount beside it (Promosi V1). */
-              { ...line, pick: sync.benefit, discountValue: "" }
+              { ...line, pick: sync.benefit, ...(isKept(line) ? {} : { discountValue: "" }) }
             : { ...line, pick: null };
         }),
       );
@@ -738,9 +776,9 @@ export function InvoiceEditor({
   }
 
   /*
-    PROMO — every product/service row is asked, kept ones too, so a tiered
-    promo counts the whole bill as the server does; only a NEW row's answer
-    is used (a kept row keeps its frozen promo).
+    PROMO — every product/service row is asked, so a tiered promo counts the
+    whole bill as the server does. A kept row nobody re-picked keeps its
+    frozen promo (`keptPromos`); one re-picked in the select uses the answer.
   */
   const promoRows = lines.map((line) => ({
     key: line.key,
@@ -749,9 +787,9 @@ export function InvoiceEditor({
     petId: line.petId,
     qty: line.qty,
     unitPrice: chargedPrice(line),
-    benefit: isNewPriced(line) ? (line.pick ?? null) : null,
-    promoPick: isNewPriced(line) ? (line.promoPick ?? null) : null,
-    chosen: line.potonganChosen,
+    benefit: isPriced(line) ? (line.pick ?? null) : null,
+    promoPick: isPriced(line) ? (line.promoPick ?? null) : null,
+    chosen: line.potonganChosen || isKept(line),
     benefitLabel: line.pick?.benefitLabel ?? null,
   }));
   const promoQuote = usePromoQuote(
@@ -763,11 +801,27 @@ export function InvoiceEditor({
       memberQuote: benefitQuote ?? null,
     }),
   );
-  const rowPromos = promoRows.map((row, index) =>
-    isNewPriced(lines[index])
-      ? rowPromoOf(row, promoLineOfRow(promoQuote.quote, row.key), benefitQuote ?? null)
-      : { discount: "0", parts: [], available: false },
-  );
+  /** A kept row still on its frozen promo — nobody re-picked it here. */
+  const onFrozenPromo = (line: EditLine) => isKept(line) && !Array.isArray(line.promoPick);
+  const rowPromos: RowPromo[] = promoRows.map((row, index) => {
+    const line = lines[index];
+    if (!isPriced(line)) return { discount: "0", parts: [], available: false };
+    if (onFrozenPromo(line)) {
+      return {
+        discount: line.promoShare ?? "0",
+        parts: (line.keptPromos ?? []).map((promo) => ({
+          promoId: promo.promoId,
+          code: promo.code ?? "",
+          name: promo.name ?? "",
+          label: promo.label ?? "",
+          stackable: promo.stackable,
+          discount: promo.discount,
+        })),
+        available: true,
+      };
+    }
+    return rowPromoOf(row, promoLineOfRow(promoQuote.quote, row.key), benefitQuote ?? null);
+  });
   const rowPromosKey = JSON.stringify(rowPromos.map((promo) => promo.discount));
 
   /* A promo that beats an unlimited benefit takes its place — the till's `promoSwitches`. */
@@ -775,7 +829,7 @@ export function InvoiceEditor({
   if (benefitSettled && promoQuote.quote && promoQuote.quote !== switchedQuote) {
     setSwitchedQuote(promoQuote.quote);
     const switches = invoicePromoSwitches(
-      promoRows.filter((_, index) => isNewPriced(lines[index])),
+      promoRows.filter((_, index) => isPriced(lines[index]) && !isKept(lines[index])),
       benefitQuote ?? null,
       promoQuote.quote,
     );
@@ -791,12 +845,22 @@ export function InvoiceEditor({
     }
   }
 
-  /** The card's part of a row — stored on a kept one, quoted on a new one. */
-  const memberOffOf = (line: EditLine) =>
-    line.fromIndex !== null ? (line.membershipShare ?? "0") : (line.pick?.amount ?? "0");
-  /** The promo's part of a row — frozen on a kept one, quoted on a new one. */
-  const promoOffOf = (line: EditLine, index: number) =>
-    line.fromIndex !== null ? (line.promoShare ?? "0") : (rowPromos[index]?.discount ?? "0");
+  /*
+    A KEPT BOOKING ROW BILLED WITHOUT ITS JATAH (5 December 2026, on request)
+    — a faktur made before booking rows had a Potongan select. Never put on
+    by itself (an edit to a due date must not re-price the bill); a note says
+    which rows and what to do.
+  */
+  const unusedPlanOf = (line: EditLine) =>
+    isKept(line) && isPriced(line)
+      ? unusedBookingPlan(line.pick ?? null, memberLineOfRow(benefitQuote ?? null, line.key))
+      : null;
+  const unusedPlanRows = lines.filter((line) => unusedPlanOf(line));
+
+  /** The card's part of a row — its pick's figure, kept or new. */
+  const memberOffOf = (line: EditLine) => line.pick?.amount ?? "0";
+  /** The promo's part of a row — frozen on a kept one nobody re-picked, quoted otherwise. */
+  const promoOffOf = (_line: EditLine, index: number) => rowPromos[index]?.discount ?? "0";
 
   /* Promo V1 — the rows' promos, shown on their own recap row. */
   const promoShares = sumDecimals(lines.map((line, index) => promoOffOf(line, index)));
@@ -848,26 +912,14 @@ export function InvoiceEditor({
   const preview = useMemo(
     () =>
       previewInvoice(
-        lines.map((line, index) =>
-          line.fromIndex === null
-            ? {
-                qty: line.qty,
-                unitPrice: chargedPrice(line),
-                discount: previewDiscountOf(line),
-                /* A new row's quoted benefit, then its promo, before its own discount (server order). */
-                benefit: line.pick?.amount ?? null,
-                promo: rowPromos[index]?.discount ?? null,
-              }
-            : {
-                qty: line.qty,
-                unitPrice: chargedPrice(line),
-                discount: previewDiscountOf(line),
-                /* A kept line's frozen promo and card benefit, before its own discount (server order). */
-                promo: isPositive(line.membershipShare ?? "0")
-                  ? sumDecimals([line.promoShare ?? "0", line.membershipShare ?? "0"])
-                  : (line.promoShare ?? null),
-              },
-        ),
+        lines.map((line, index) => ({
+          qty: line.qty,
+          unitPrice: chargedPrice(line),
+          discount: previewDiscountOf(line),
+          /* The row's card benefit, then its promo, before its own discount (server order). */
+          benefit: line.pick?.amount ?? null,
+          promo: rowPromos[index]?.discount ?? null,
+        })),
         invoiceDiscountValue
           ? { mode: invoiceDiscountMode, value: invoiceDiscountValue }
           : null,
@@ -1028,13 +1080,13 @@ export function InvoiceEditor({
             ? { mode: line.discountMode, value: line.discountValue }
             : null,
           ...(line.fromIndex !== null ? { fromIndex: line.fromIndex } : {}),
-          /* A kept card benefit stays — omitted, the server drops it (17 November 2026). */
-          ...(line.fromIndex !== null && line.benefit ? { benefit: line.benefit } : {}),
           /*
-            A NEW ROW'S POTONGAN (20 November 2026) — which card and benefit,
-            never the amount; promos only when chosen (absent = automatic).
+            THE ROW'S POTONGAN (20 November 2026; kept rows 5 December) — which
+            card and benefit, never the amount. A kept row with none sends none,
+            and the server drops (and hands back) what it had. Promos only when
+            chosen: absent = automatic on a new row, frozen on a kept one.
           */
-          ...(line.fromIndex === null && line.pick
+          ...(line.pick
             ? {
                 benefit: {
                   membershipId: line.pick.membershipId,
@@ -1043,9 +1095,7 @@ export function InvoiceEditor({
                 },
               }
             : {}),
-          ...(line.fromIndex === null && Array.isArray(line.promoPick)
-            ? { promoIds: line.promoPick }
-            : {}),
+          ...(Array.isArray(line.promoPick) ? { promoIds: line.promoPick } : {}),
           /*
           A TYPED PRICE (13 October 2026). A new row sends its override; a kept
           row sends one only when it moved — null puts it back to the
@@ -1110,6 +1160,15 @@ export function InvoiceEditor({
     have sent before anything was touched. Saving that would still reverse and
     re-issue two entries for nothing, so it is refused here with a sentence.
   */
+  /** A row's Potongan as one comparable string — which card, which promos. */
+  const potonganKeyOf = (
+    benefit: { membershipId?: string | null; packageRef?: string | null; benefitId: string } | null,
+    promoIds: string[] | null | undefined,
+  ) =>
+    `${benefit ? `${benefit.membershipId ?? benefit.packageRef ?? ""}|${benefit.benefitId}` : "-"}#${
+      Array.isArray(promoIds) ? promoIds.join(",") : "auto"
+    }`;
+
   const untouched = useMemo(
     () =>
       JSON.stringify({
@@ -1122,6 +1181,8 @@ export function InvoiceEditor({
             : null,
           fromIndex: line.fromIndex,
           unitPrice: undefined,
+          /* The Potongan too (5 December 2026) — a jatah put on is an edit. */
+          potongan: potonganKeyOf(line.pick ?? null, undefined),
           lots: line.lots?.length
             ? line.lots.map((lot) => ({
                 batchId: lot.batchId,
@@ -1471,6 +1532,7 @@ export function InvoiceEditor({
           discount: item.discount ?? null,
           fromIndex: item.fromIndex ?? null,
           unitPrice: item.unitPrice,
+          potongan: potonganKeyOf(item.benefit ?? null, item.promoIds),
           lots: item.lots,
         })),
         invoiceDiscount: body.invoiceDiscount ?? null,
@@ -1576,6 +1638,16 @@ export function InvoiceEditor({
           />
         )}
       </div>
+
+      {unusedPlanRows.length > 0 && (
+        <Alert variant="warning">
+          {unusedPlanRows.length === 1
+            ? "1 booking di faktur ini punya jatah member yang belum terpotong."
+            : `${unusedPlanRows.length} booking di faktur ini punya jatah member yang belum terpotong.`}{" "}
+          Kalau jatahnya mau dipakai, pilih jatahnya di kolom Potongan pada baris yang ditandai.
+          Kalau tidak, biarkan saja — faktur tidak berubah.
+        </Alert>
+      )}
 
       {/*
         WIDE ENOUGH FOR ITS INPUTS, scrolling sideways when the card is not —
@@ -1832,8 +1904,8 @@ export function InvoiceEditor({
                     />
                   </div>
                   {/* The line's own part only — the share is in the recap.
-                      A new row shows it on the Potongan pill's line instead. */}
-                  {!isNewPriced(line) && isPositive(
+                      A priced row shows it on the Potongan pill's line instead. */}
+                  {!isPriced(line) && isPositive(
                     subtractDecimals(
                       preview.lineDiscounts[index],
                       line.bookingShare,
@@ -1850,12 +1922,21 @@ export function InvoiceEditor({
                     </span>
                   )}
                   {/*
-                    THE TILL'S "POTONGAN" SELECT on a row added here (20
-                    November 2026) — Faktur baru's control. A kept row keeps
-                    the benefit and promo it was billed with.
+                    THE TILL'S "POTONGAN" SELECT on every row (20 November
+                    2026; kept rows 5 December) — Faktur baru's control. A kept
+                    row opens on the card and promo it was billed with.
                   */}
-                  {isNewPriced(line) && (
+                  {isPriced(line) && (
                     <InvoicePotonganSelect
+                      note={
+                        matchesBookingPlan(
+                          line.pick ?? null,
+                          memberLineOfRow(benefitQuote ?? null, line.key),
+                          line.noBenefit,
+                        )
+                          ? "sesuai booking"
+                          : null
+                      }
                       name={line.name}
                       item={potonganItemOf(
                         { benefit: line.pick ?? null, benefitLabel: line.pick?.benefitLabel ?? null },
@@ -1881,6 +1962,14 @@ export function InvoiceEditor({
                       }}
                     />
                   )}
+                  {(() => {
+                    const unused = unusedPlanOf(line);
+                    return unused ? (
+                      <span className="mt-1 block text-xs font-medium text-warning">
+                        {`Jatah belum terpotong: ${unused.label} (−${formatMoney(unused.discount)})`}
+                      </span>
+                    ) : null;
+                  })()}
                 </TableCell>
 
                 {/*

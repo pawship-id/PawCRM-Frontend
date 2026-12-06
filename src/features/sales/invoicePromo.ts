@@ -93,6 +93,12 @@ export interface BenefitQuoteRow {
   benefit: InvoiceBenefitPick | null;
   /** "Tanpa potongan" or a promo chosen here — nothing auto-applied. */
   noBenefit?: boolean;
+  /**
+   * A PULLED BOOKING LINE (5 December 2026) — the till's rule: the quote does
+   * not count the booking's own hold against it, and pins the booking's plan
+   * ("sesuai booking") when the row pins nothing.
+   */
+  bookingId?: string | null;
 }
 
 /**
@@ -120,6 +126,7 @@ export function invoiceBenefitQuoteLines(rows: BenefitQuoteRow[]): BenefitQuoteL
       amount,
       qty: Number(row.qty) || 1,
       parentServiceId: row.kind === "service" ? row.addonOf : null,
+      ...(row.bookingId ? { bookingId: row.bookingId } : {}),
     };
 
     if (row.benefit && !row.benefit.packageRef) {
@@ -140,6 +147,69 @@ export function memberLineOfRow(
   key: string,
 ): BenefitQuoteLineResult | null {
   return quote?.lines?.find((line) => line.ref === key) ?? null;
+}
+
+/**
+ * ─── A BOOKING'S JATAH LEFT OFF A ROW (5 December 2026, on request) ───
+ *
+ * A faktur made before booking rows had a Potongan select could bill a
+ * booking without the jatah it was booked with. Ubah faktur never puts the
+ * card on by itself — an edit to a due date must not re-price the bill — so
+ * it says so instead: the plan's candidate when the row has no card, the
+ * booking was planned with one and that jatah is still on offer; else null.
+ */
+export function unusedBookingPlan(
+  pick: Pick<InvoiceBenefitPick, "membershipId" | "benefitId"> | null,
+  memberLine: BenefitQuoteLineResult | null,
+): BenefitQuoteLineResult["candidates"][number] | null {
+  if (pick || !memberLine?.fromBooking) return null;
+  const plan = memberLine.plannedBenefit;
+  if (!plan) return null;
+  return (
+    memberLine.candidates?.find(
+      (candidate) =>
+        !candidate.packageRef &&
+        candidate.membershipId === plan.membershipId &&
+        candidate.benefitId === plan.benefitId,
+    ) ?? null
+  );
+}
+
+/**
+ * Whether a booking row's pick is the one its booking was made with — the
+ * till's "sesuai booking" (`matchesBooking`), read off the quote line.
+ */
+export function matchesBookingPlan(
+  benefit: Pick<InvoiceBenefitPick, "membershipId" | "benefitId" | "packageRef"> | null,
+  memberLine: BenefitQuoteLineResult | null,
+  noBenefit = false,
+): boolean {
+  if (!memberLine?.fromBooking) return false;
+  if (!benefit) return noBenefit && Boolean(memberLine.plannedNoBenefit);
+  const plan = memberLine.plannedBenefit;
+  return Boolean(
+    plan &&
+      !benefit.packageRef &&
+      benefit.membershipId === plan.membershipId &&
+      benefit.benefitId === plan.benefitId,
+  );
+}
+
+/** What a row's pick sends — which card and which benefit, never the amount. */
+export function benefitPayloadOf(
+  benefit: Pick<InvoiceBenefitPick, "membershipId" | "packageRef" | "benefitId" | "optionId">,
+) {
+  return benefit.packageRef
+    ? {
+        packageRef: benefit.packageRef,
+        benefitId: benefit.benefitId,
+        ...(benefit.optionId ? { optionId: benefit.optionId } : {}),
+      }
+    : {
+        membershipId: benefit.membershipId,
+        benefitId: benefit.benefitId,
+        ...(benefit.optionId ? { optionId: benefit.optionId } : {}),
+      };
 }
 
 /** The row's pick, keyed like a candidate — "which card, which benefit". */

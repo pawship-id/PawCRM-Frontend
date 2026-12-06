@@ -16,7 +16,7 @@ import type { PosStockState } from "@/types/api";
  * that. It is `text-warning`, not `text-secondary` — §1.2, orange is a fill and
  * never a text colour. `out` is red because the tile is unusable, not urgent.
  *
- * EVERY BADGE CARRIES A WORD — §1.3 — so "Habis" is legible to somebody who
+ * EVERY BADGE CARRIES A WORD — §1.3 — so "Tersedia 0" is legible to somebody who
  * cannot tell the tints apart.
  *
  * ITS OWN COMPONENT because two things draw it: the grid tile and the variant
@@ -29,10 +29,26 @@ const STOCK_STYLES: Record<PosStockState, string> = {
   out: "bg-tint-danger text-danger",
 };
 
-function label(state: PosStockState, qty: string): string {
-  if (state === "out") return "Habis";
-  // Whole units: nobody sells a third of a sack at a till.
-  return `${Math.floor(Number(qty))} tersisa`;
+/*
+  TERSEDIA, NOT FISIK (Pesanan, 3 December 2026): `qty` is the shelf less what
+  open orders already hold, and may be negative. Nothing tersedia is red
+  whatever `state` says — selling it makes the basket a pesanan.
+*/
+function wholeUnits(qty: string | undefined): number {
+  // Whole units: nobody sells a third of a sack at a till. `trunc`, not
+  // `floor`, so −2,5 reads −2 rather than −3; `+ 0` turns −0 into 0.
+  return Math.trunc(Number(qty ?? "0")) + 0;
+}
+
+/*
+  "Tersedia n · kurang n", the same words as Penjualan › Pesanan (BO, 4
+  December 2026). Tersedia never reads below 0: a negative balance is said as
+  what the open orders are still short of — "Tersedia 0 · kurang 2" rather than
+  "Tersedia -2". The old "Fisik 5 · dipesan 3" line under the badge is gone.
+*/
+function label(qty: string): string {
+  const units = wholeUnits(qty);
+  return units < 0 ? `Tersedia 0 · kurang ${-units}` : `Tersedia ${units}`;
 }
 
 export function PosStockBadge({
@@ -55,12 +71,12 @@ export function PosStockBadge({
     <Badge
       variant="outline"
       className={cn(
-        "shrink-0 border-transparent",
-        STOCK_STYLES[stock.state],
+        "shrink-0 border-transparent tabular-nums",
+        Number(stock.qty) <= 0 ? STOCK_STYLES.out : STOCK_STYLES[stock.state],
         className,
       )}
     >
-      {label(stock.state, stock.qty)}
+      {label(stock.qty)}
     </Badge>
   );
 }

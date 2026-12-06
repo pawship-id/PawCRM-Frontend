@@ -119,3 +119,49 @@ describe("BookingPriceBreakdown — potongan dari tagihan", () => {
     expect(screen.getByText("Rp 120.000")).toBeInTheDocument();
   });
 });
+
+describe("BookingPriceBreakdown — perkiraan sebelum ditagih (5 December 2026)", () => {
+  it("names each discount's source and totals after them", () => {
+    render(
+      <BookingPriceBreakdown
+        booking={booking({
+          billedDiscounts: null,
+          plannedDiscounts: {
+            membership: "100000.0000",
+            membershipLabels: ["Jatah Grooming Basic 1/4"],
+            promo: "2000.0000",
+            promoNames: ["Flash Sale"],
+            estimatedAt: null,
+          },
+        })}
+      />,
+    );
+
+    expect(screen.getByText("Diskon membership")).toBeInTheDocument();
+    expect(screen.getByText("Jatah Grooming Basic 1/4 · perkiraan")).toBeInTheDocument();
+    expect(screen.getByText("Potongan promo")).toBeInTheDocument();
+    expect(screen.getByText("Flash Sale · perkiraan")).toBeInTheDocument();
+    expect(screen.getByText("Rp 18.000")).toBeInTheDocument();
+    expect(screen.getByText(/dihitung ulang saat ditagih/)).toBeInTheDocument();
+  });
+
+  it("follows the bill, not the estimate, once billed", () => {
+    render(
+      <BookingPriceBreakdown
+        booking={booking({
+          plannedDiscounts: {
+            membership: "100000.0000",
+            membershipLabels: ["Jatah"],
+            promo: null,
+            promoNames: [],
+            estimatedAt: null,
+          },
+          billedDiscounts: { via: "invoice", documentNumber: "INV-2", lines: [] },
+        })}
+      />,
+    );
+
+    expect(screen.queryByText(/perkiraan/)).not.toBeInTheDocument();
+    expect(screen.getByText("Rp 120.000")).toBeInTheDocument();
+  });
+});

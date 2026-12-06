@@ -53,6 +53,20 @@ function LinePrice({
   );
 }
 
+/** "30 Okt 2026, 13.00" — when the booking was for. */
+function scheduledLabel(scheduledAt: string | null | undefined): string {
+  if (!scheduledAt) return "";
+  const at = new Date(scheduledAt);
+  if (Number.isNaN(at.getTime())) return "";
+  return at.toLocaleString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 /**
  * The POS Booking Bridge (FR-3).
  *
@@ -229,7 +243,7 @@ export function BookingBridgeDialog({
                at the other tab rather than left on an empty list. */
             <div className="flex flex-col items-start gap-3 py-8">
               <p className="text-sm text-muted">
-                Tidak ada booking yang bisa ditarik hari ini.
+                Tidak ada booking yang bisa ditarik.
               </p>
               <Button type="button" onClick={() => setTab("adhoc")}>
                 <Plus className="size-4" />
@@ -297,6 +311,14 @@ export function BookingBridgeDialog({
                               {booking.bookingNumber ?? "Belum bernomor"}
                             </span>
                             <BookingStatusBadge status={booking.status} />
+                            {/*
+                              THE DAY, now that the list reaches back past today
+                              (4 December 2026) — last week's grooming must not
+                              pass for this morning's.
+                            */}
+                            <span className="text-xs tabular-nums text-muted">
+                              {scheduledLabel(booking.scheduledAt)}
+                            </span>
                           </span>
 
                           <span className="mt-1 flex items-baseline justify-between gap-3">

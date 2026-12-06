@@ -459,6 +459,11 @@ export type JournalSourceType =
    * Its Referensi is the card (MBR-…).
    */
   | "membership_recognition"
+  /**
+   * A Pesanan's deposit applied to the faktur it became — `Dr 2106 / Cr 1103`
+   * (3 December 2026). `source.id` is the INVOICE, like `invoice`.
+   */
+  | "deposit_applied"
   | "marketplace_settlement"
   | "manual";
 

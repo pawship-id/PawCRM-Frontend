@@ -22,9 +22,11 @@ import type {
 } from "@/types/api";
 import type { BenefitQuoteResponse } from "@/types/membership";
 import type { PromoQuoteResponse } from "@/types/promo";
+import type { PosShortage } from "@/types/salesOrder";
 
 import { bookingShareOf, membershipShareOf, promoShareOf } from "../bookingDiscount";
 import { promoLineFor, type PotonganChange } from "../promoCart";
+import { shortageHeadline } from "../shortageText";
 import {
   groupByPet,
   plannedExtrasOf,
@@ -220,8 +222,15 @@ export function PosCart({
   onClearCustomer,
   onAddTrip,
   bookingSlot,
+  shortages = [],
 }: {
   cart: PosTransaction | null;
+  /**
+   * PESANAN (3 December 2026): the products this basket is short of. Each
+   * short line says so, and the foot warns that Bayar saves a pesanan.
+   * Always empty offline.
+   */
+  shortages?: PosShortage[];
   busy: boolean;
   error: string | null;
   onQtyChange: (index: number, qty: string) => void;
@@ -288,6 +297,7 @@ export function PosCart({
   const items = cart?.items ?? [];
   const totals = cart?.runningTotals;
   const empty = items.length === 0;
+  const shortageOf = new Map(shortages.map((row) => [String(row.productId), row]));
 
   /*
     AN OLD-SHAPE FEE LEAVES WITH ITS BOOKING — a basket written before
@@ -523,6 +533,11 @@ export function PosCart({
                           maySetPrice={can("posTransactions", "setPrice")}
                           benefitSlot={benefitFor(index)}
                           addonBenefitSlot={benefitFor}
+                          shortage={
+                            item.kind === "product"
+                              ? (shortageOf.get(String(item.refId)) ?? null)
+                              : null
+                          }
                         />
                       ))}
                     </div>
@@ -778,6 +793,22 @@ export function PosCart({
           */}
           {!totals.tax && (
             <p className="text-xs text-muted">PPN dihitung saat pembayaran.</p>
+          )}
+
+          {/*
+            BAYAR SAVES A PESANAN (BO, 3 December 2026) — said before the
+            cashier presses it, so the customer hears it at the counter rather
+            than from a dialog.
+          */}
+          {shortages.length > 0 && (
+            <Alert variant="warning">
+              <strong className="font-semibold">
+                {shortageHeadline(shortages)}
+              </strong>{" "}
+              Transaksi disimpan sebagai{" "}
+              <strong className="font-semibold">pesanan</strong>; faktur dibuat
+              setelah barang masuk.
+            </Alert>
           )}
 
           <div className="flex gap-2">

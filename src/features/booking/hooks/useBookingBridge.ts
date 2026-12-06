@@ -77,8 +77,14 @@ export function useBookingBridge(
         if (active) setTrips([]);
       });
 
+    /*
+      EVERY UNBILLED BOOKING UP TO TODAY (4 December 2026, on request), the
+      same list Faktur baru offers — a grooming finished last week and never
+      rung up is still the customer's to pay. Never forwards: tomorrow's
+      appointment is work not yet done.
+    */
     bookingService
-      .bridge(customerId)
+      .bridge(customerId, undefined, undefined, true)
       .then((result) => {
         if (!active) return;
         setBookings(result);

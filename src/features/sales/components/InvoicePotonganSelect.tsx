@@ -47,6 +47,7 @@ export function InvoicePotonganSelect({
   promoLine,
   disabled = false,
   off = null,
+  note = null,
   onChange,
 }: {
   /** The row's name, for the control's accessible label. */
@@ -57,6 +58,8 @@ export function InvoicePotonganSelect({
   disabled?: boolean;
   /** What the preview takes off the row — shown at the line's right. */
   off?: string | null;
+  /** A word beside the pills — "sesuai booking" on a pulled booking line. */
+  note?: string | null;
   onChange: (change: PotonganChange) => void;
 }) {
   const options = potonganOptions(item, memberLine, promoLine);
@@ -119,8 +122,8 @@ export function InvoicePotonganSelect({
         )}
       </div>
 
-      {(riding.length > 0 || chips.length > 0) && (
-        <div className="flex flex-wrap gap-1">
+      {(riding.length > 0 || chips.length > 0 || note) && (
+        <div className="flex flex-wrap items-center gap-1">
           {riding.map((part) => (
             <span key={String(part.promoId)} className={cn(BADGE_CLASS, TONE_CLASS.info)}>
               {promoOptionLabel(part)}
@@ -131,6 +134,7 @@ export function InvoicePotonganSelect({
               {chip}
             </span>
           ))}
+          {note && <span className="text-xs text-muted">{note}</span>}
         </div>
       )}
     </div>

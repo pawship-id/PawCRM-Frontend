@@ -138,7 +138,7 @@ export function StockCardFilters({
         <FilterSearch
           value={filters.search}
           onChange={(search) => onChange({ search })}
-          placeholder="Cari catatan atau kode batch…"
+          placeholder="Cari catatan, kode batch, atau no. faktur…"
           ariaLabel="Cari pergerakan"
           disabled={disabled}
           fill

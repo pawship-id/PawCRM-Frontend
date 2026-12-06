@@ -219,6 +219,8 @@ beforeEach(() => {
     },
   });
   mockedPos.heldCarts.mockResolvedValue([]);
+  /* Tutup Kasir lists stranded baskets first (4 December 2026). */
+  mockedPos.unfinishedCarts.mockResolvedValue([]);
   // The basket recovered on load — null is the ordinary answer.
   mockedPos.activeCart.mockResolvedValue(null);
   mockedPos.catalog.mockResolvedValue(catalogPage);
@@ -497,8 +499,12 @@ describe("PosScreen — the till's own settings", () => {
 
     renderWithAuth(<PosScreen />);
 
+    // Behind the shift bar's ⋮ menu since 4 December 2026.
     await user.click(
-      await screen.findByRole("button", { name: "Pengaturan Kasir" }),
+      await screen.findByRole("button", { name: "Menu kasir lainnya" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Pengaturan Kasir" }),
     );
 
     const dialog = await screen.findByRole("dialog");
@@ -671,8 +677,12 @@ describe("PosScreen — closing the till (FR-9)", () => {
   });
 
   const openClose = async (user: ReturnType<typeof userEvent.setup>) => {
+    // Behind the shift bar's ⋮ menu since 4 December 2026.
     await user.click(
-      await screen.findByRole("button", { name: /tutup kasir/i }),
+      await screen.findByRole("button", { name: "Menu kasir lainnya" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: /tutup kasir/i }),
     );
     await screen.findByText("Kas pembukaan");
   };
@@ -710,6 +720,36 @@ describe("PosScreen — closing the till (FR-9)", () => {
 
     // 700.000 expected, 650.000 counted.
     expect(screen.getByText(/−\s*Rp\s*50\.000/)).toBeInTheDocument();
+  });
+
+  /*
+    NO BASKET LEFT BEHIND (4 December 2026): a basket a closed shift left
+    unsynced is reachable by nobody, and the bookings in it are stuck. Tutup
+    Kasir lists them and stays shut until each is dealt with.
+  */
+  it("will not close while a basket is unfinished, and lets it be handed to the branch", async () => {
+    const user = userEvent.setup();
+    const stranded = { ...cartWithItem, _id: "cart-9", cartNumber: 9, status: "held" as const };
+    mockedPos.unfinishedCarts.mockResolvedValue([stranded]);
+    mockedPos.updateCart.mockResolvedValue({ ...stranded, syncOnline: true });
+    renderWithAuth(<PosScreen />);
+    await openClose(user);
+
+    expect(await screen.findByText("1 keranjang belum selesai")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^tutup kasir$/i })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: /titipkan ke cabang/i }));
+
+    await waitFor(() =>
+      expect(mockedPos.updateCart).toHaveBeenCalledWith("cart-9", {
+        status: "held",
+        syncOnline: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("1 keranjang belum selesai")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: /^tutup kasir$/i })).toBeEnabled();
   });
 
   it("says which methods are still uncounted, and sends nothing", async () => {
@@ -1365,10 +1405,10 @@ describe("PosVariantDialog — stock per variant", () => {
 
     await openPicker(user);
 
-    expect(screen.getByText("4 tersisa")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 4")).toBeInTheDocument();
   });
 
-  it("says Habis, not just a colour", async () => {
+  it("says Tersedia 0, not just a colour", async () => {
     const user = userEvent.setup();
     renderWithAuth(<PosScreen />);
 
@@ -1376,7 +1416,7 @@ describe("PosVariantDialog — stock per variant", () => {
 
     // ui-rules §1.3 — a badge is legible to somebody who cannot tell the tints
     // apart.
-    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 0")).toBeInTheDocument();
   });
 
   /*
@@ -1418,7 +1458,7 @@ describe("PosVariantDialog — stock per variant", () => {
     );
     await screen.findByText("Kalung — L");
 
-    expect(screen.getByText("Habis")).toBeInTheDocument();
+    expect(screen.getByText("Tersedia 0")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /tambah kalung — l/i }),
     ).toBeEnabled();

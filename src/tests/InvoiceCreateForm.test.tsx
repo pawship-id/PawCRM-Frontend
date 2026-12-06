@@ -1609,7 +1609,7 @@ describe("stock under a product line", () => {
     await fillMinimal();
 
     expect(
-      await within(productRow()).findByText("Stok 10"),
+      await within(productRow()).findByText("Tersedia 10"),
     ).toBeInTheDocument();
     expect(productService.stock).toHaveBeenCalledWith(["p1"]);
   });
@@ -1632,7 +1632,7 @@ describe("stock under a product line", () => {
     await userEvent.type(screen.getByLabelText(/^Jumlah Kalung Nylon$/i), "12");
 
     expect(
-      await within(productRow()).findByText("Stok 10 — kurang"),
+      await within(productRow()).findByText("Tersedia 10 · kurang 2"),
     ).toBeInTheDocument();
   });
 
@@ -1645,12 +1645,12 @@ describe("stock under a product line", () => {
     await pick(/^Gudang$/i, /^Gudang Pusat$/);
     await addItem(/Kalung Nylon/);
     expect(
-      await within(productRow()).findByText("Stok 10"),
+      await within(productRow()).findByText("Tersedia 10"),
     ).toBeInTheDocument();
 
     await pick(/^Gudang$/i, /Gudang Pusat Bersama/);
 
-    expect(within(productRow()).getByText("Stok 0")).toBeInTheDocument();
+    expect(within(productRow()).getByText("Tersedia 0 · kurang 1")).toBeInTheDocument();
     expect(productService.stock).toHaveBeenCalledTimes(1);
   });
 });
@@ -3652,5 +3652,108 @@ describe("where Biaya lain sits", () => {
       addChargeButton.compareDocumentPosition(benefitHeading) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+});
+
+/*
+  A PULLED BOOKING'S JATAH (5 December 2026, "samain kayak kasir"). A booking
+  line is quoted like a typed row — with its `bookingId`, so the server pins
+  the booking's plan — and gets the till's Potongan select, "sesuai booking",
+  a total that already counts the card, and the pick sent beside the ids.
+*/
+describe("a pulled booking's membership benefit", () => {
+  const jatah = {
+    membershipId: "mem-1",
+    membershipNumber: "MBR-0007",
+    planName: "Paket VIP",
+    benefitId: "ben-1",
+    benefitLabel: "Jatah Grooming",
+    label: "Jatah Grooming 1/3",
+    kind: "quota",
+    optionId: null,
+    discount: "150000.0000",
+  };
+
+  beforeEach(() => {
+    jest.spyOn(bookingService, "bridge").mockResolvedValue([
+      {
+        _id: "bk1",
+        bookingNumber: "BK-260828-001",
+        petId: "pet1",
+        petName: "Miko",
+        service: {
+          serviceId: "svc1",
+          name: "Grooming",
+          price: "150000.0000",
+          addons: [],
+        },
+        groomerName: "Rina",
+      },
+    ] as never);
+
+    jest.spyOn(membershipService, "quote").mockImplementation((async (input: {
+      lines: Array<{ ref: string | null; petId: string | null; bookingId?: string | null }>;
+    }) => ({
+      cards: [],
+      lines: input.lines.map((line) => ({
+        ref: line.ref,
+        petId: line.petId,
+        candidates: line.bookingId ? [jatah] : [],
+        recommended: line.bookingId ? jatah : null,
+        unavailable: [],
+        bookingId: line.bookingId ?? null,
+        fromBooking: Boolean(line.bookingId),
+        plannedBenefit: line.bookingId
+          ? { membershipId: "mem-1", benefitId: "ben-1", optionId: null }
+          : null,
+      })),
+    })) as never);
+  });
+
+  async function pullBooking() {
+    render(<InvoiceCreateForm />);
+    await pick(/^Pelanggan$/i, /Bu Sari/);
+    await pick(/^Cabang$/i, /Cabang Pusat/);
+    await userEvent.click(await screen.findByRole("checkbox"));
+  }
+
+  it("asks the quote about the booking line, with its booking", async () => {
+    await pullBooking();
+
+    await waitFor(() =>
+      expect(membershipService.quote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lines: [expect.objectContaining({ refId: "svc1", petId: "pet1", bookingId: "bk1" })],
+        }),
+      ),
+    );
+  });
+
+  it("puts the booking's jatah on the row, says so, and counts it in the total", async () => {
+    await pullBooking();
+
+    expect(
+      await screen.findByRole("combobox", { name: /Potongan untuk Grooming/ }),
+    ).toHaveTextContent("Jatah Grooming 1/3");
+    expect(screen.getByText("sesuai booking")).toBeInTheDocument();
+
+    const totalRow = screen.getByText(/^Total tagihan$/i).closest("div")!;
+    await waitFor(() => expect(within(totalRow).getByText("Rp 0")).toBeInTheDocument());
+  });
+
+  it("sends the pick beside the booking ids", async () => {
+    await pullBooking();
+    await screen.findByText("sesuai booking");
+
+    await submit();
+
+    await waitFor(() => expect(customerInvoiceService.create).toHaveBeenCalled());
+    expect(sent().bookingLinePicks).toEqual([
+      {
+        bookingId: "bk1",
+        serviceId: "svc1",
+        benefit: { membershipId: "mem-1", benefitId: "ben-1" },
+      },
+    ]);
   });
 });

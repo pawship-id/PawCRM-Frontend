@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { formatMoney } from "@/utils/decimal";
 import type { Booking } from "@/types/api";
 
-import { BILLING_BADGES } from "../billing";
+import { BILLING_BADGES, bookingKasirPath } from "../billing";
 import { bookingDetailPath } from "@/features/antar-jemput/paths";
 import { clockOf, dayOf } from "../day";
 import { HOME_TRIP_LABELS } from "../homeTrip";
@@ -183,7 +183,7 @@ export function TodayDetailPanel({
         {row.billing === "unbilled" && (
           <Can feature="posTransactions" action="create">
             <Button asChild size="sm">
-              <Link href="/dashboard/pos">Tagih di kasir</Link>
+              <Link href={bookingKasirPath(booking)}>Tagih di kasir</Link>
             </Button>
           </Can>
         )}

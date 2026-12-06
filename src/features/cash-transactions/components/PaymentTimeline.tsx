@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 
@@ -36,8 +37,15 @@ export function PaymentTimeline<P extends TimelinePayment>({
   payments,
   hrefFor,
   labelFor,
+  leading,
 }: {
   payments: P[];
+  /**
+   * Rows that are not payments but settled part of the bill all the same — a
+   * Pesanan's deposit applied to its faktur (3 December 2026). Rendered first,
+   * as `<li>`s, and they count against the "belum ada pembayaran" empty state.
+   */
+  leading?: ReactNode;
   /** Where a row opens — the payment's own page; null for a plain row. */
   hrefFor: (payment: P) => string | null;
   /** How the money moved: "Transfer — BCA", "Bank BCA". */
@@ -45,10 +53,11 @@ export function PaymentTimeline<P extends TimelinePayment>({
 }) {
   return (
     <Card title="Riwayat pembayaran">
-      {payments.length === 0 ? (
+      {payments.length === 0 && !leading ? (
         <p className="text-sm text-muted">Belum ada pembayaran tercatat.</p>
       ) : (
         <ul className="-mx-2 flex flex-col">
+          {leading}
           {payments.map((payment) => {
             const href = hrefFor(payment);
             const body = (

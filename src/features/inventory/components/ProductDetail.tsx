@@ -703,6 +703,15 @@ function StockByWarehouse({
       : rows.filter((row) => String(row.warehouseId) === warehouseId);
 
   const groups = groupByBranch(visible, warehouses, branches);
+  /*
+    FISIK · DIPESAN · TERSEDIA (Pesanan, 3 December 2026) — two more columns
+    when customer orders hold any of this shelf. Only a product that holds stock
+    itself; a parent's and a bundle's rows carry no reservations.
+  */
+  const split =
+    HOLDS_STOCK.includes(product.productType) &&
+    visible.some((row) => (toMinor(row.reserved) ?? 0n) > 0n);
+  const columnCount = split ? 5 : 3;
 
   return (
     <Card
@@ -728,8 +737,18 @@ function StockByWarehouse({
               <tr className="border-b border-border text-[10px] tracking-widest text-muted uppercase">
                 <th className="py-2 pr-4 text-left font-medium">Gudang</th>
                 <th className="py-2 text-right font-medium">
-                  {product.productType === "bundle" ? "Bisa dibuat" : "Stok"}
+                  {product.productType === "bundle"
+                    ? "Bisa dibuat"
+                    : split
+                      ? "Fisik"
+                      : "Stok"}
                 </th>
+                {split && (
+                  <>
+                    <th className="py-2 pl-4 text-right font-medium">Dipesan</th>
+                    <th className="py-2 pl-4 text-right font-medium">Tersedia</th>
+                  </>
+                )}
                 {/* Empty header for the per-row link column. */}
                 <th className="py-2 pl-4" />
               </tr>
@@ -746,7 +765,7 @@ function StockByWarehouse({
                   {groups.length > 1 && (
                     <tr className="border-b border-border/60 bg-muted/5">
                       <td
-                        colSpan={3}
+                        colSpan={columnCount}
                         className="py-1.5 pr-4 text-[10px] font-medium tracking-widest text-muted uppercase"
                       >
                         {group.branchName}
@@ -775,6 +794,26 @@ function StockByWarehouse({
                     {formatQty(row.qty)}{" "}
                     <span className="text-xs text-muted">{product.unit}</span>
                   </td>
+                  {split && (
+                    <>
+                      <td className="py-2 pl-4 text-right tabular-nums">
+                        {formatQty(row.reserved ?? "0")}
+                      </td>
+                      <td
+                        className={cn(
+                          "py-2 pl-4 text-right tabular-nums font-semibold",
+                          (toMinor(row.available ?? row.qty) ?? 0n) < 0n
+                            ? "text-danger"
+                            : "text-success",
+                        )}
+                      >
+                        {formatQty(row.available ?? row.qty)}
+                        {(toMinor(row.available ?? row.qty) ?? 0n) < 0n && (
+                          <span className="block text-xs font-medium">kurang</span>
+                        )}
+                      </td>
+                    </>
+                  )}
                   <td className="py-2 pl-4 text-right">
                     {/*
                       PER ROW, carrying BOTH ids — the stock card is a ledger of
@@ -811,6 +850,22 @@ function StockByWarehouse({
                       {product.unit}
                     </span>
                   </td>
+                  {split && (
+                    <>
+                      <td className="py-2 pl-4 text-right tabular-nums font-semibold">
+                        {formatQty(
+                          sumDecimals(visible.map((row) => row.reserved ?? "0")),
+                        )}
+                      </td>
+                      <td className="py-2 pl-4 text-right tabular-nums font-semibold">
+                        {formatQty(
+                          sumDecimals(
+                            visible.map((row) => row.available ?? row.qty),
+                          ),
+                        )}
+                      </td>
+                    </>
+                  )}
                 </tr>
               </tfoot>
             )}
