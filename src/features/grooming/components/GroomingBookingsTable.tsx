@@ -11,6 +11,7 @@ import { TableCell, TableRow } from "@/components/ui/table";
 import {
   BILLING_BADGES,
   bookingKasirPath,
+  canBillAtTill,
   BookingSessionSteps,
   BookingStatusActions,
 } from "@/features/booking";
@@ -557,7 +558,7 @@ export function RowBreakdown({ row }: { row: GroomingRow }) {
         <Button asChild variant="secondary" size="sm">
           <Link href={bookingDetailPath(booking)}>Buka detail</Link>
         </Button>
-        {row.billing === "unbilled" && (
+        {canBillAtTill(booking, row.billing) && (
           <Can feature="posTransactions" action="create">
             <Button asChild size="sm">
               <Link href={bookingKasirPath(booking)}>Tagih di kasir</Link>
