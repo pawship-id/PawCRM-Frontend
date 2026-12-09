@@ -98,10 +98,14 @@ export const salesOrderService = {
       }[]
     >(`/sales-orders/${id}/activity`),
 
-  /** Fisik · dipesan · tersedia for products at one warehouse. */
-  availability: (warehouseId: string, productIds: string[]) =>
+  /**
+   * Fisik · dipesan · tersedia for products at one warehouse. With `orderId`
+   * (Ubah pesanan), tersedia is what THAT order can take — fisik less the
+   * older orders — as its own page reads.
+   */
+  availability: (warehouseId: string, productIds: string[], orderId?: string) =>
     apiClient.get<(StockAvailability & { productId: string })[]>("/sales-orders/availability", {
-      query: { warehouseId, productIds },
+      query: { warehouseId, productIds, ...(orderId ? { orderId } : {}) },
     }),
 
   /** Goods-receipt banner: open orders waiting for these products. */

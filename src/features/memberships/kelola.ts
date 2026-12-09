@@ -98,14 +98,15 @@ export function cardRange(card: Pick<PetMembership, "startDate" | "endDate">) {
 }
 
 /**
- * The last day a plan of this length covers from `start`: N months − 1 day when
- * the plan counts months (they win), else N days − 1 (the first day counts).
+ * The last day a plan of this length covers from `start`. MONTHS run tanggal ke
+ * tanggal (BO, 8 Des 2026): 8 Des + 1 bulan → 8 Jan. DAYS are exact, the first
+ * day included: 8 Des + 180 hari → 5 Jun. Months win when both are set.
  */
 export function planEnd(
   start: string,
   plan: { durationMonths?: number | null; durationDays?: number | null },
 ): string {
-  if (plan.durationMonths) return addDays(addMonths(start, plan.durationMonths), -1);
+  if (plan.durationMonths) return addMonths(start, plan.durationMonths);
   return addDays(start, Math.max(1, plan.durationDays ?? 1) - 1);
 }
 
@@ -312,7 +313,7 @@ function isoWeekKey(key: string): string {
  * has no period (counted over the whole term). Pauses do not shift periods.
  */
 export function periodOf(
-  card: Pick<PetMembership, "startDate" | "periodMode">,
+  card: Pick<PetMembership, "startDate" | "periodMode"> & { endDate?: string | null },
   quota: Partial<BenefitQuota> | null | undefined,
   date: string,
 ): PeriodSlot | null {
@@ -321,17 +322,36 @@ export function periodOf(
 
   if (card.periodMode === "anniversary") {
     const anchor = dayKey(card.startDate);
+    /*
+      The card's last day never opens a period of its own (server
+      utils/membershipPeriod lastPeriodIndex): "8 Des – 8 Jan" keeps 8 Jan in
+      bulan ke-1, or the old card would hand out a fresh month for one day.
+    */
+    const lastDay = card.endDate ? dayKey(card.endDate) : null;
+    const lastIndex = (indexOf: (day: string) => number) =>
+      lastDay ? indexOf(addDays(lastDay, -1)) : Number.POSITIVE_INFINITY;
+
     if (period === "week") {
-      const index = Math.max(0, Math.floor(diffDays(anchor, date) / 7));
+      const weekOf = (day: string) => Math.max(0, Math.floor(diffDays(anchor, day) / 7));
+      const capAt = lastIndex(weekOf);
+      const capped = weekOf(date) > capAt;
+      const index = capped ? capAt : weekOf(date);
       const start = addDays(anchor, index * 7);
-      return { key: `W${index + 1}`, start, end: addDays(start, 6), label: `minggu ke-${index + 1}` };
+      const end = capped && lastDay ? lastDay : addDays(start, 6);
+      return { key: `W${index + 1}`, start, end, label: `minggu ke-${index + 1}` };
     }
-    let index = 0;
-    while (index < 600 && addMonths(anchor, index + 1) <= date) index += 1;
+    const monthOf = (day: string) => {
+      let k = 0;
+      while (k < 600 && addMonths(anchor, k + 1) <= day) k += 1;
+      return k;
+    };
+    const capAt = lastIndex(monthOf);
+    const capped = monthOf(date) > capAt;
+    const index = capped ? capAt : monthOf(date);
     return {
       key: `M${index + 1}`,
       start: addMonths(anchor, index),
-      end: addDays(addMonths(anchor, index + 1), -1),
+      end: capped && lastDay ? lastDay : addDays(addMonths(anchor, index + 1), -1),
       label: `bulan ke-${index + 1}`,
     };
   }

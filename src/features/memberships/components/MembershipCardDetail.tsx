@@ -148,13 +148,16 @@ export function MembershipCardDetail({ id }: { id: string }) {
 /* ───────────────────────────────────────────────────────── perpanjang */
 
 /**
- * The new card's cover, as the server will count it: the day after this one
- * ends while it still runs, else today — for the plan's length. A preview
- * only; the toast after the save quotes the server's own dates.
+ * The new card's cover, as the server will count it (petMembership.service
+ * `#continueFrom`): while this one still runs, a MONTH plan renews ON its last
+ * date — "8 Des – 8 Jan" → "8 Jan – 8 Feb", tanggal tetap (BO, 8 Des 2026) —
+ * and a DAY plan the day after; once it has ended, today. A preview only; the
+ * toast after the save quotes the server's own dates.
  */
 function renewalRange(card: PetMembership, today = dayKey(new Date())) {
   const end = dayKey(card.endDate);
-  const start = end >= today ? addDays(end, 1) : today;
+  const next = card.plan?.durationMonths ? end : addDays(end, 1);
+  const start = end >= today ? (next < today ? today : next) : today;
   return { start, end: planEnd(start, card.plan) };
 }
 

@@ -28,6 +28,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useBranchOptions } from "@/features/inventory/hooks/useBranchOptions";
 import { usePetOptions } from "@/hooks/usePetOptions";
@@ -246,19 +253,28 @@ export function MembershipPlanForm({ plan }: { plan?: MembershipPlan }) {
                 <FieldBlock
                   label="Durasi"
                   required
-                  tooltip={
-                    plan && plan.durationMonths === null
-                      ? `Masa berlaku dihitung dari tanggal aktivasi, bukan bulan kalender. Paket lama ini tercatat ${plan.durationDays} hari; menyimpan mengubahnya ke hitungan bulan untuk kartu baru.`
-                      : "Masa berlaku dihitung dari tanggal aktivasi, bukan bulan kalender."
-                  }
+                  tooltip="Dihitung dari tanggal aktivasi. Bulan: tanggal ke tanggal (aktif 8 Des, 1 bulan berlaku sampai 8 Jan, perpanjangan mulai 8 Jan). Hari: pas jumlah harinya, hari pertama ikut dihitung (aktif 8 Des, 180 hari berlaku sampai 5 Jun). Perubahan berlaku untuk kartu baru."
                   error={fieldErrors.durationMonths ?? fieldErrors.durationDays}
                 >
                   <SuffixInput
-                    ariaLabel="Durasi dalam bulan"
-                    suffix="bulan"
-                    value={draft.durationMonths}
+                    ariaLabel={draft.durationUnit === "day" ? "Durasi dalam hari" : "Durasi dalam bulan"}
+                    value={draft.durationUnit === "day" ? draft.durationDays : draft.durationMonths}
                     invalid={Boolean(fieldErrors.durationMonths ?? fieldErrors.durationDays)}
-                    onChange={(value) => set("durationMonths", value.replace(/[^\d]/g, ""))}
+                    onChange={(value) =>
+                      set(
+                        draft.durationUnit === "day" ? "durationDays" : "durationMonths",
+                        value.replace(/[^\d]/g, ""),
+                      )
+                    }
+                    unit={{
+                      value: draft.durationUnit,
+                      ariaLabel: "Satuan durasi",
+                      options: [
+                        { value: "month", label: "bulan" },
+                        { value: "day", label: "hari" },
+                      ],
+                      onChange: (next) => set("durationUnit", next as PlanDraft["durationUnit"]),
+                    }}
                   />
                 </FieldBlock>
 
@@ -691,17 +707,25 @@ function AutoFill({
 /**
  * A number box with its unit drawn inside the same border, on the right
  * ("6 | bulan") — so nobody has to guess whether Durasi is in days or months.
- * The unit is part of the control, not a second label.
+ * The unit is part of the control, not a second label. With `unit`, the right
+ * side is a picker instead (Durasi: bulan / hari, BO 8 Des 2026).
  */
 function SuffixInput({
   ariaLabel,
   suffix,
+  unit,
   value,
   invalid = false,
   onChange,
 }: {
   ariaLabel: string;
-  suffix: string;
+  suffix?: string;
+  unit?: {
+    value: string;
+    ariaLabel: string;
+    options: { value: string; label: string }[];
+    onChange: (next: string) => void;
+  };
   value: string;
   invalid?: boolean;
   onChange: (next: string) => void;
@@ -723,9 +747,27 @@ function SuffixInput({
         onChange={(event) => onChange(event.target.value)}
         className="min-w-0 flex-1 bg-transparent px-3 text-base tabular-nums outline-none md:text-sm"
       />
-      <span className="flex items-center border-l border-input bg-background px-4 text-sm font-semibold text-muted">
-        {suffix}
-      </span>
+      {unit ? (
+        <Select value={unit.value} onValueChange={unit.onChange}>
+          <SelectTrigger
+            aria-label={unit.ariaLabel}
+            className="h-full w-auto gap-2 rounded-none border-0 border-l border-input bg-background px-4 text-sm font-semibold text-muted shadow-none focus-visible:ring-0"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {unit.options.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        <span className="flex items-center border-l border-input bg-background px-4 text-sm font-semibold text-muted">
+          {suffix}
+        </span>
+      )}
     </div>
   );
 }

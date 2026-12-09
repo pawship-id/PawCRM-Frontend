@@ -51,7 +51,10 @@ export function PlanPreview({
   productName: (id: string) => string | undefined;
 }) {
   const { label } = usePetOptions();
-  const months = Number.parseInt(draft.durationMonths, 10) || 0;
+  const durationText =
+    draft.durationUnit === "day"
+      ? `${Number.parseInt(draft.durationDays, 10) || "—"} hari`
+      : `${Number.parseInt(draft.durationMonths, 10) || "—"} bulan`;
   const variantPlan = draft.attachTo === "pet" && draft.priceMode === "variant";
 
   const keyName = (key: string) => variantKeyLabel(key, (type, id) => label(type, id));
@@ -122,7 +125,7 @@ export function PlanPreview({
         <p className="text-3xl font-extrabold tracking-tight tabular-nums">
           {priceText}{" "}
           <span className="text-sm font-medium tracking-normal text-primary-foreground/75">
-            / {months || "—"} bulan
+            / {durationText}
           </span>
         </p>
         <ul className="mt-1 flex flex-wrap gap-1.5" aria-label="Ringkas">
@@ -189,7 +192,7 @@ export function PlanPreview({
               )}
               <dl className="flex flex-col gap-1 text-sm">
                 <Line label="Nilai jatah per bulan" value={formatRupiah(rupiahString(estimate.perMonth))} />
-                <Line label={`Selama ${months || "—"} bulan`} value={formatRupiah(rupiahString(estimate.total))} />
+                <Line label={`Selama ${durationText}`} value={formatRupiah(rupiahString(estimate.total))} />
                 <Line
                   label="Harga paket"
                   value={estimate.price === null ? "—" : formatRupiah(rupiahString(estimate.price))}

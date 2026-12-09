@@ -21,6 +21,7 @@ import promosi from "./promosi.json";
 import keuangan from "./keuangan.json";
 import laporan from "./laporan.json";
 import groomer from "./groomer.json";
+import pesanan from "./pesanan.json";
 import version from "./version.json";
 
 export const HELP_RELEASE: HelpRelease = version;
@@ -42,4 +43,5 @@ export const HELP_MODULES: HelpModule[] = [
   keuangan,
   laporan,
   groomer,
+  pesanan,
 ];

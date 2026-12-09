@@ -46,8 +46,11 @@ describe("calendar arithmetic", () => {
     expect(diffDays("2026-10-01", "2026-10-15")).toBe(14);
   });
 
-  it("ends a month-based plan N months less a day after its start, a day-based one N−1 days after", () => {
-    expect(planEnd("2026-10-01", { durationMonths: 6 })).toBe("2027-03-31");
+  it("ends a month-based plan tanggal ke tanggal, a day-based one N−1 days after", () => {
+    expect(planEnd("2026-10-01", { durationMonths: 6 })).toBe("2027-04-01");
+    expect(planEnd("2026-12-08", { durationMonths: 1 })).toBe("2027-01-08");
+    expect(planEnd("2027-01-31", { durationMonths: 1 })).toBe("2027-02-28");
+    expect(planEnd("2026-12-08", { durationMonths: null, durationDays: 180 })).toBe("2027-06-05");
     expect(planEnd("2026-10-01", { durationMonths: null, durationDays: 30 })).toBe("2026-10-30");
   });
 });
@@ -159,6 +162,14 @@ describe("move redemption", () => {
     expect(periodOf(base(), { perPeriod: 1, period: "month" }, "2026-11-05")?.key).toBe("M2");
     expect(periodOf(base(), { perPeriod: 1, period: "week" }, "2026-10-08")?.key).toBe("W2");
     expect(periodOf(base(), { total: 4 }, "2026-11-05")).toBeNull();
+  });
+
+  it("keeps a month card's last day (tanggal ke tanggal) in its last month", () => {
+    const card = base({ startDate: at(2026, 12, 8), endDate: at(2027, 1, 8) });
+    const slot = periodOf(card, { perPeriod: 1, period: "month" }, "2027-01-08");
+    expect(slot?.key).toBe("M1");
+    expect(slot?.end).toBe("2027-01-08");
+    expect(periodOf(card, { perPeriod: 1, period: "month" }, "2027-01-07")?.key).toBe("M1");
   });
 
   it("refuses a target month whose quota is full, and suggests Koreksi jatah", () => {

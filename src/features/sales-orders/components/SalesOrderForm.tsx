@@ -173,6 +173,10 @@ export function SalesOrderForm({ order }: { order?: SalesOrderDetail }) {
   }, [editing, warehouseId, warehouses]);
 
   const productKey = lines.map((line) => line.productId).join(",");
+  // UBAH PESANAN (8 December 2026): tersedia for THIS order — fisik less the
+  // older orders — not fisik − dipesan, which counted the order against
+  // itself ("Tersedia 0 · kurang 3" where its page says "Tersedia 1 · kurang 2").
+  const orderId = order?._id;
   useEffect(() => {
     if (!warehouseId || !productKey) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -181,13 +185,13 @@ export function SalesOrderForm({ order }: { order?: SalesOrderDetail }) {
     }
     let active = true;
     salesOrderService
-      .availability(warehouseId, [...new Set(productKey.split(","))])
+      .availability(warehouseId, [...new Set(productKey.split(","))], orderId)
       .then((rows) => active && setStock(new Map(rows.map((row) => [row.productId, row]))))
       .catch(() => active && setStock(new Map()));
     return () => {
       active = false;
     };
-  }, [warehouseId, productKey]);
+  }, [warehouseId, productKey, orderId]);
 
   const figures = lines.map(lineFigures);
   const subtotal = figures.reduce((sum, f) => sum + f.gross, 0n);

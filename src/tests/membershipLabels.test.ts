@@ -75,7 +75,7 @@ describe("membership labels", () => {
 
   it("reads months when the plan counts them, days for an old plan", () => {
     expect(formatPlanDuration({ durationMonths: 6, durationDays: 183 })).toBe("6 bulan");
-    expect(formatPlanDuration({ durationMonths: null, durationDays: 90 })).toBe("3 bulan (90 hari)");
+    expect(formatPlanDuration({ durationMonths: null, durationDays: 90 })).toBe("90 hari");
   });
 
   it("counts what is left against the corrected cap", () => {
