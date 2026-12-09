@@ -81,11 +81,19 @@ export interface BenefitDraft {
   options: OptionDraft[];
 }
 
+export type DurationUnit = "month" | "day";
+
 export interface PlanDraft {
   code: string;
   name: string;
   description: string;
+  /**
+   * BULAN runs tanggal ke tanggal (8 Des → 8 Jan); HARI counts exact days,
+   * the first included (180 hari from 8 Des → 5 Jun). BO, 8 Des 2026.
+   */
+  durationUnit: DurationUnit;
   durationMonths: string;
+  durationDays: string;
   isActive: boolean;
   priceMode: PlanPriceMode;
   price: string;
@@ -260,12 +268,27 @@ export function newBenefitDraft(): BenefitDraft {
 }
 
 /**
- * An OLD, day-based plan opens on the nearest month count (365 days → 12),
- * because V1 counts in months; saving writes `durationMonths` from then on.
+ * The nearest month count for a day count (365 days → 12) — what the Bulan
+ * box shows when somebody switches a day-based plan over to months.
  */
 export function monthsFromDays(days: number | null | undefined): number {
   if (!days) return 12;
   return Math.max(1, Math.round((days * 12) / 365));
+}
+
+/** Server ceiling for a day-based plan (membershipPlan.model MAX_DURATION_DAYS). */
+export const MAX_DURATION_DAYS = 1826;
+
+/**
+ * The plan's length in MONTHS, for the estimate ("selama 6 bulan") — exact for
+ * a month plan, days ÷ (365/12) for a day plan. 0 when the box is empty.
+ */
+export function draftMonths(draft: Pick<PlanDraft, "durationUnit" | "durationMonths" | "durationDays">): number {
+  if (draft.durationUnit === "day") {
+    const days = positiveInt(draft.durationDays) ?? 0;
+    return (days * 12) / 365;
+  }
+  return positiveInt(draft.durationMonths) ?? 0;
 }
 
 export function planToDraft(plan?: MembershipPlan | null): PlanDraft {
@@ -274,7 +297,9 @@ export function planToDraft(plan?: MembershipPlan | null): PlanDraft {
       code: "",
       name: "",
       description: "",
+      durationUnit: "month",
       durationMonths: "6",
+      durationDays: "180",
       isActive: true,
       priceMode: "fixed",
       price: "",
@@ -299,7 +324,9 @@ export function planToDraft(plan?: MembershipPlan | null): PlanDraft {
     code: plan.code ?? "",
     name: plan.name ?? "",
     description: plan.description ?? "",
+    durationUnit: plan.durationMonths ? "month" : "day",
     durationMonths: String(plan.durationMonths ?? monthsFromDays(plan.durationDays)),
+    durationDays: String(plan.durationDays ?? 180),
     isActive: plan.isActive,
     priceMode: plan.priceMode ?? "fixed",
     price: normalizeMoney(plan.price),
@@ -421,7 +448,9 @@ export function draftToPayload(
   const payload: CreateMembershipPlanInput = {
     name: draft.name.trim(),
     description: draft.description.trim() || null,
-    durationMonths: positiveInt(draft.durationMonths) ?? 1,
+    ...(draft.durationUnit === "day"
+      ? { durationMonths: null, durationDays: positiveInt(draft.durationDays) ?? 1 }
+      : { durationMonths: positiveInt(draft.durationMonths) ?? 1 }),
     attachTo: draft.attachTo,
     petSpecies: draft.attachTo === "pet" ? draft.petSpecies : [],
     priceMode: variant ? "variant" : "fixed",
@@ -459,7 +488,13 @@ export function draftToPayload(
  */
 export function planBlockedReason(draft: PlanDraft): string | null {
   if (!draft.name.trim()) return "Isi nama paketnya dulu.";
-  if (!positiveInt(draft.durationMonths)) return "Isi durasi dalam bulan.";
+  if (draft.durationUnit === "day") {
+    const days = positiveInt(draft.durationDays);
+    if (!days) return "Isi durasi dalam hari.";
+    if (days > MAX_DURATION_DAYS) return `Durasi paling lama ${MAX_DURATION_DAYS} hari.`;
+  } else if (!positiveInt(draft.durationMonths)) {
+    return "Isi durasi dalam bulan.";
+  }
 
   const variant = draft.attachTo === "pet" && draft.priceMode === "variant";
   if (variant) {
@@ -594,7 +629,7 @@ export function estimatePlan(
   variantKey: string | null,
   services: Map<string, Service>,
 ): PlanEstimate {
-  const months = Math.max(positiveInt(draft.durationMonths) ?? 1, 1);
+  const months = draftMonths(draft) || 1;
   let perMonth = 0;
   let hasUnlimited = false;
   let hasUnpriced = false;

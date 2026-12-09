@@ -375,19 +375,13 @@ export function formatRupiah(value: string | null | undefined): string {
 }
 
 /**
- * A DAY-BASED duration — "3 bulan (90 hari)". For old plans (`durationMonths:
- * null`) and card snapshots of them; a V1 plan reads `formatPlanDuration`.
+ * A DAY-BASED duration — "180 hari". No "6 bulan" beside it any more (BO,
+ * 8 Des 2026): months run tanggal ke tanggal now, so 180 hari is NOT 6 bulan,
+ * and a plan sold in days says its days. A month plan reads `formatPlanDuration`.
  */
 export function formatDuration(days: number | null | undefined): string {
   if (!days) return "—";
-  const shortcut: Record<number, string> = {
-    30: "1 bulan",
-    90: "3 bulan",
-    180: "6 bulan",
-    365: "1 tahun",
-  };
-
-  return shortcut[days] ? `${shortcut[days]} (${days} hari)` : `${days} hari`;
+  return `${days} hari`;
 }
 
 /** "6 bulan" when the plan counts months (they win), else the day-based form. */

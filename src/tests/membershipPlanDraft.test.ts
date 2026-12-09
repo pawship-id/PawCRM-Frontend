@@ -263,7 +263,7 @@ describe("plan payload", () => {
     expect(payload).toMatchObject({ attachTo: "customer", priceMode: "fixed", petSpecies: [], price: "450000" });
   });
 
-  it("an old day-based plan opens on months", () => {
+  it("a day-based plan opens on Hari with its days, and saves as days", () => {
     const draft = planToDraft({
       ...({} as MembershipPlan),
       id: "p1",
@@ -276,9 +276,26 @@ describe("plan payload", () => {
       isActive: true,
       renewalOfferDays: 30,
     } as MembershipPlan);
+    expect(draft.durationUnit).toBe("day");
+    expect(draft.durationDays).toBe("365");
     expect(draft.durationMonths).toBe("12");
     expect(draft.price).toBe("100000");
     expect(draft.attachTo).toBe("pet");
+  });
+
+  it("sends days with durationMonths: null when Hari is picked (BO: 180 hari)", () => {
+    const payload = draftToPayload({ ...base(), durationUnit: "day", durationDays: "180" });
+    expect(payload.durationMonths).toBeNull();
+    expect(payload.durationDays).toBe(180);
+    const months = draftToPayload({ ...base(), durationUnit: "month", durationMonths: "6" });
+    expect(months.durationMonths).toBe(6);
+    expect("durationDays" in months).toBe(false);
+    expect(planBlockedReason({ ...base(), durationUnit: "day", durationDays: "" })).toBe(
+      "Isi durasi dalam hari.",
+    );
+    expect(planBlockedReason({ ...base(), durationUnit: "day", durationDays: "2000" })).toBe(
+      "Durasi paling lama 1826 hari.",
+    );
   });
 
   it("says what still blocks a save, in form order", () => {

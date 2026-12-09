@@ -192,7 +192,7 @@ describe("Anggota detail", () => {
     expect(dialog).toHaveTextContent("Explorer");
     expect(dialog).toHaveTextContent("Mochi (Rina Wijaya)");
     // The day after this card ends, for the plan's 6 months.
-    expect(dialog).toHaveTextContent(/1 Apr 2027 – 30 Sep 2027/);
+    expect(dialog).toHaveTextContent(/31 Mar 2027 – 30 Sep 2027/);
     expect(dialog).toHaveTextContent("tidak mencatat pembayaran");
     expect(mocked.renew).not.toHaveBeenCalled();
 

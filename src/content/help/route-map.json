@@ -510,6 +510,26 @@
     "article": "membuat-faktur-baru"
   },
   {
+    "pattern": "/dashboard/sales/orders",
+    "module": "pesanan",
+    "article": "daftar-pesanan"
+  },
+  {
+    "pattern": "/dashboard/sales/orders/[id]",
+    "module": "pesanan",
+    "article": "detail-pesanan"
+  },
+  {
+    "pattern": "/dashboard/sales/orders/[id]/edit",
+    "module": "pesanan",
+    "article": "mengubah-pesanan"
+  },
+  {
+    "pattern": "/dashboard/sales/orders/new",
+    "module": "pesanan",
+    "article": "membuat-pesanan"
+  },
+  {
     "pattern": "/dashboard/sales/returns",
     "module": "penjualan",
     "article": "retur-penjualan"
