@@ -789,7 +789,7 @@ const POS_COLUMNS: SalesReportColumn<PosSalesReportRow>[] = [
     value: (r) => num(r.grossSales),
     type: "number",
     width: 16,
-    about: "Semua uang masuk dari penjualan, sebelum retur",
+    about: "Semua uang masuk dari penjualan, sebelum retur (tanpa uang muka pesanan)",
   },
   {
     header: "Jumlah retur",
@@ -810,6 +810,20 @@ const POS_COLUMNS: SalesReportColumn<PosSalesReportRow>[] = [
     type: "number",
     width: 16,
     about: "Penjualan kotor − nilai retur",
+  },
+  {
+    header: "Jumlah pesanan",
+    value: (r) => r.orderDepositCount ?? 0,
+    type: "number",
+    about: "Uang muka pesanan yang diterima di shift ini",
+  },
+  {
+    header: "Uang muka pesanan",
+    value: (r) => num(r.orderDeposits ?? "0"),
+    type: "number",
+    width: 16,
+    about:
+      "Uang masuk dari pesanan (stok kurang). Masuk laci dan kolom metode bayar, tapi bukan penjualan",
   },
   {
     header: "Tunai",

@@ -20,7 +20,9 @@ async function paidSalesOf(shiftId: string): Promise<PosTransaction[]> {
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const result = await posService.listTransactions({
       shiftId,
-      status: "paid",
+      /* With the baskets that became a Pesanan: their deposit is in the
+         drawer, so the sheet lists them apart (11 December 2026, BO). */
+      status: ["paid", "ordered"],
       page,
       limit: 100,
     });

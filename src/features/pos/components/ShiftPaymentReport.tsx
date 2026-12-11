@@ -23,7 +23,8 @@ export interface ShiftReportData {
   branchName: string | null;
   cashierName: string | null;
   /**
-   * The shift's paid sales, or null when they could not be read — a viewer
+   * The shift's paid sales — and its baskets that became a Pesanan (status
+   * `ordered`), listed apart as uang muka — or null when they could not be read — a viewer
    * with `posShifts` but not `posTransactions` still gets the summary, and the
    * sheet says the list is missing rather than printing an empty one.
    */
@@ -111,6 +112,39 @@ function itemsSold(sales: PosTransaction[]): ItemRow[] {
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, "id"));
 }
 
+interface DepositRow {
+  id: string;
+  transactionNumber: string | null;
+  orderNumber: string | null;
+  customerName: string | null;
+  amount: string;
+}
+
+/**
+ * THE BASKETS THAT BECAME A PESANAN (11 December 2026, BO): no item left the
+ * shelf, so none of them is in "Item terjual", but their deposit went into the
+ * drawer and is inside the per-method figures above. Listed by number so the
+ * "Uang muka pesanan" line can be traced.
+ */
+function depositsTaken(sales: PosTransaction[]): DepositRow[] {
+  return sales
+    .filter((sale) => sale.status === "ordered")
+    .map((sale) => ({
+      id: sale._id,
+      transactionNumber: sale.transactionNumber,
+      orderNumber: sale.salesOrderNumber ?? null,
+      customerName: sale.customer?.name ?? null,
+      amount: sumDecimals(
+        (sale.payments ?? []).map((payment) =>
+          subtractDecimals(
+            decimalOf(payment.amount),
+            decimalOf(payment.change ?? "0"),
+          ),
+        ),
+      ),
+    }));
+}
+
 /**
  * Laporan shift kasir — what Tutup Kasir prints (17 November 2026; isinya
  * diganti 19 November 2026).
@@ -124,7 +158,10 @@ function itemsSold(sales: PosTransaction[]): ItemRow[] {
  */
 export function ShiftPaymentReport({ data }: { data: ShiftReportData }) {
   const { shift, report } = data;
-  const items = data.sales ? itemsSold(data.sales) : [];
+  const items = data.sales
+    ? itemsSold(data.sales.filter((sale) => sale.status !== "ordered"))
+    : [];
+  const orders = data.sales ? depositsTaken(data.sales) : [];
   const offline = (report.offlinePending ?? []).filter((d) => d.count > 0);
 
   return (
@@ -286,6 +323,62 @@ export function ShiftPaymentReport({ data }: { data: ShiftReportData }) {
           <p className="mt-1.5 text-xs text-neutral-600">
             Total per item sudah dipotong diskon item. Diskon keranjang dan
             biaya lain tidak dibagi ke item.
+          </p>
+        </>
+      )}
+
+      {orders.length > 0 && (
+        <>
+          <h2 className="mt-6 text-sm font-bold">Uang muka pesanan</h2>
+          <table className="mt-2 w-full table-fixed border-collapse text-xs">
+            <colgroup>
+              <col className="w-[6%]" />
+              <col className="w-[24%]" />
+              <col className="w-[24%]" />
+              <col />
+              <col className="w-[20%]" />
+            </colgroup>
+            <thead>
+              <tr className="border-y border-black">
+                <Th className="text-left">No</Th>
+                <Th className="text-left">No. transaksi</Th>
+                <Th className="text-left">No. pesanan</Th>
+                <Th className="text-left">Pelanggan</Th>
+                <Th>Uang muka</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map((order, index) => (
+                <tr key={order.id} className="border-b border-neutral-300">
+                  <td className="py-1 pr-2 align-top tabular-nums">
+                    {index + 1}
+                  </td>
+                  <td className="py-1 pr-2 align-top">
+                    {order.transactionNumber ?? "—"}
+                  </td>
+                  <td className="py-1 pr-2 align-top">
+                    {order.orderNumber ?? "—"}
+                  </td>
+                  <td className="py-1 pr-2 align-top">
+                    {order.customerName ?? "—"}
+                  </td>
+                  <Num>{formatMoney(order.amount)}</Num>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-y border-black font-bold">
+                <td colSpan={4} className="py-1.5 pr-2 text-right">
+                  Total uang muka
+                </td>
+                <Num>{formatMoney(sumDecimals(orders.map((o) => o.amount)))}</Num>
+              </tr>
+            </tfoot>
+          </table>
+          <p className="mt-1.5 text-xs text-neutral-600">
+            Uang muka masuk ke laci dan sudah termasuk di angka per metode
+            bayar, tapi belum dihitung sebagai penjualan sampai pesanan
+            dijadikan faktur.
           </p>
         </>
       )}
