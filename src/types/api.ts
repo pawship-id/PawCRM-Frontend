@@ -2414,7 +2414,14 @@ export interface PosRunningTotals {
  * `open` is the Hotel module's open bill, carried with no UI. There is no
  * `cancelled`: an unpaid cart is deleted, a paid one is voided.
  */
-export type PosTransactionStatus = "active" | "held" | "open" | "paid" | "void";
+/** `ordered` (3 December 2026): the basket became a Pesanan — its money is a deposit, not a sale. */
+export type PosTransactionStatus =
+  | "active"
+  | "held"
+  | "open"
+  | "paid"
+  | "void"
+  | "ordered";
 
 /**
  * A basket at the till.
@@ -2441,6 +2448,9 @@ export interface PosTransaction {
   warehouseId: string;
   shiftId: string;
   transactionNumber: string | null;
+  /** The Pesanan this basket became (status `ordered`), when it was short of stock. */
+  salesOrderId?: string | null;
+  salesOrderNumber?: string | null;
   customerId: string | null;
   /**
    * Who the basket belongs to, named.

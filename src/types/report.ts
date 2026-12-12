@@ -348,6 +348,10 @@ export interface PosSalesReportRow {
   returnCount: number;
   returns: string;
   netSales: string;
+  /** Uang muka pesanan taken this shift — in the drawer, not a sale. Optional
+   * until the server that sends it is deployed. */
+  orderDepositCount?: number;
+  orderDeposits?: string;
   cash: string;
   transfer: string;
   qris: string;

@@ -503,6 +503,10 @@ function MethodDetail({
 
   // The shift's paid sales, whole pages until none are left (a shift is
   // hundreds of lines at most, and the list endpoint caps a page at 100).
+  //
+  // PLUS THE BASKETS THAT BECAME A PESANAN (11 December 2026, BO): their
+  // deposit is in the drawer and inside `method.expected`, so leaving them out
+  // made the list add up to less than the Total with nothing to explain it.
   useEffect(() => {
     let active = true;
 
@@ -511,7 +515,7 @@ function MethodDetail({
       for (let page = 1; page <= 10; page += 1) {
         const result = await posService.listTransactions({
           shiftId: shift._id,
-          status: "paid",
+          status: ["paid", "ordered"],
           page,
           limit: 100,
         });
@@ -546,7 +550,14 @@ function MethodDetail({
             0,
           );
 
-        return { id: sale._id, number: sale.transactionNumber, taken };
+        return {
+          id: sale._id,
+          number: sale.transactionNumber,
+          /* Uang muka pesanan: shown as such, so nobody reads it as a sale. */
+          order:
+            sale.status === "ordered" ? (sale.salesOrderNumber ?? "Pesanan") : null,
+          taken,
+        };
       })
       .filter((row) => row.taken > 0);
   }, [sales, isCash, method.key]);
@@ -643,7 +654,14 @@ function MethodDetail({
                   key={row.id}
                   className="flex justify-between gap-2 px-3 py-2 text-sm"
                 >
-                  <span className="truncate">{row.number ?? "—"}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate">{row.number ?? "—"}</span>
+                    {row.order && (
+                      <span className="block truncate text-xs text-muted">
+                        Uang muka {row.order}
+                      </span>
+                    )}
+                  </span>
                   <span className="shrink-0 tabular-nums">
                     {rupiah(row.taken)}
                   </span>

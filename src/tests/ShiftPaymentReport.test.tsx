@@ -194,6 +194,64 @@ describe("Tutup kasir — the payment report", () => {
     expect(document.title).toBe("Laporan Shift SHF-2026-11-0011");
   });
 
+  it("lists a basket that became a Pesanan under uang muka, not items sold", async () => {
+    mockedPos.listTransactions.mockResolvedValue(
+      page([
+        SALE,
+        {
+          ...SALE,
+          _id: "sale-2",
+          status: "ordered",
+          transactionNumber: "POS-STR002-K2-261117-0002",
+          salesOrderNumber: "PSN/STR002/2611/0001",
+          customer: { _id: "c2", name: "Rina", phone: null },
+          items: [
+            {
+              kind: "product",
+              refId: "p9",
+              name: "Pasir Kucing 10L",
+              sku: null,
+              qty: "3",
+              unitPrice: "75000.0000",
+              lineTotal: "225000.0000",
+              discount: null,
+            },
+          ],
+          payments: [
+            {
+              channelId: "cash-1",
+              channelType: "cash",
+              channelName: "Kas Barat",
+              amount: "60000.0000",
+              change: "10000.0000",
+              reference: null,
+            },
+          ],
+        },
+      ]) as never,
+    );
+    const { user } = await closeTheShift();
+
+    expect(mockedPos.listTransactions).toHaveBeenCalledWith(
+      expect.objectContaining({ status: ["paid", "ordered"] }),
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /unduh laporan/i }),
+    );
+    await waitFor(() => expect(window.print).toHaveBeenCalledTimes(1));
+
+    const inSheet = within(
+      document.querySelector("[data-print-root]") as HTMLElement,
+    );
+    expect(inSheet.getByText("Uang muka pesanan")).toBeInTheDocument();
+    expect(inSheet.getByText("PSN/STR002/2611/0001")).toBeInTheDocument();
+    expect(inSheet.getByText("Rina")).toBeInTheDocument();
+    expect(inSheet.getAllByText("Rp 50.000").length).toBeGreaterThan(0);
+    // Nothing left the shelf for the order.
+    expect(inSheet.queryByText("Pasir Kucing 10L")).toBeNull();
+  });
+
   it("lists a corrected sale's original lines, the ones the shift took", async () => {
     mockedPos.listTransactions.mockResolvedValue(
       page([
