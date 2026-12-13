@@ -349,6 +349,47 @@ describe("StockCardScreen", () => {
     expect(within(rows[2]).getByText(/^90/)).toBeInTheDocument();
   });
 
+  it("shows what open pesanan hold on this shelf, and what is left", async () => {
+    mockHappyPath([movement()], []);
+    jest.spyOn(productService, "getById").mockResolvedValue(
+      product({
+        stockByWarehouse: [
+          { warehouseId: WAREHOUSE, qty: "100.0000", reserved: "30.0000", available: "70.0000" },
+        ],
+      }),
+    );
+
+    renderWithAuth(<StockCardScreen productId={PRODUCT} warehouseId={WAREHOUSE} />);
+
+    expect(await screen.findByText("Dipesan pelanggan")).toBeInTheDocument();
+    expect(await screen.findByText(/^30 sak$/)).toBeInTheDocument();
+    expect(screen.getByText(/^tersedia 70$/)).toBeInTheDocument();
+  });
+
+  it("warns when pesanan hold more than the shelf", async () => {
+    mockHappyPath([movement()], []);
+    jest.spyOn(productService, "getById").mockResolvedValue(
+      product({
+        stockByWarehouse: [
+          { warehouseId: WAREHOUSE, qty: "2.0000", reserved: "5.0000", available: "-3.0000" },
+        ],
+      }),
+    );
+
+    renderWithAuth(<StockCardScreen productId={PRODUCT} warehouseId={WAREHOUSE} />);
+
+    expect(await screen.findByText(/kurang untuk pesanan/)).toBeInTheDocument();
+  });
+
+  it("reads dipesan 0 on a shelf nobody ordered from", async () => {
+    mockHappyPath([movement()], []);
+
+    renderWithAuth(<StockCardScreen productId={PRODUCT} warehouseId={WAREHOUSE} />);
+
+    expect(await screen.findByText(/^0 sak$/)).toBeInTheDocument();
+    expect(screen.getByText(/^tersedia 100$/)).toBeInTheDocument();
+  });
+
   it("keeps the balance under a filter that hides newer rows", async () => {
     // The old client-side anchor could not survive this and blanked the column.
     mockHappyPath(

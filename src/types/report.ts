@@ -36,6 +36,10 @@ export interface StockOnHandRow {
   branchName: string | null;
 
   qty: string;
+  /** DIPESAN — open Pesanan on this shelf (13 Dec 2026). Absent on older servers. */
+  reserved?: string;
+  /** TERSEDIA = qty − reserved; may be negative. Absent = `qty`. */
+  available?: string;
   /**
    * NULL means no cost basis yet — the product has never been received — and it
    * is NOT the same as zero. Rendering it "Rp 0" would turn "we do not know what
@@ -58,6 +62,10 @@ export interface StockOnHandRow {
  */
 export interface StockOnHandTotals {
   qty: string;
+  /** DIPESAN — open Pesanan on this shelf (13 Dec 2026). Absent on older servers. */
+  reserved?: string;
+  /** TERSEDIA = qty − reserved; may be negative. Absent = `qty`. */
+  available?: string;
   value: string;
   productCount: number;
 }

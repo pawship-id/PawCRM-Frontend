@@ -170,7 +170,13 @@ export function StockCardScreen({
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const { product, qtyOnHand, error: stockError } = useProductStock(
+  const {
+    product,
+    qtyOnHand,
+    reserved,
+    available,
+    error: stockError,
+  } = useProductStock(
     productId,
     warehouseId,
     NO_REFRESH,
@@ -430,9 +436,9 @@ export function StockCardScreen({
           {stockError && <Alert variant="error">{stockError}</Alert>}
           {exportError && <Alert variant="error">{exportError}</Alert>}
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Stat
-              label="Stok di gudang ini"
+              label="Stok fisik di gudang ini"
               value={
                 qtyOnHand === null
                   ? "—"
@@ -445,6 +451,31 @@ export function StockCardScreen({
                     ? `di bawah minimum (${product.minStock})`
                     : `minimum ${product.minStock}`
                   : undefined
+              }
+            />
+            {/*
+              STOK DIPESAN (13 December 2026): what open Pesanan hold on this
+              shelf. The ledger above is FISIK — a pesanan moves no stock until
+              its faktur — so this tile is the only place the card shows it.
+            */}
+            <Stat
+              label="Dipesan pelanggan"
+              value={
+                reserved === null
+                  ? "—"
+                  : `${formatQty(reserved)} ${product?.unit ?? ""}`.trim()
+              }
+              tone={
+                available !== null && (toMinor(available) ?? 0n) < 0n
+                  ? "danger"
+                  : "default"
+              }
+              note={
+                available === null
+                  ? undefined
+                  : (toMinor(available) ?? 0n) < 0n
+                    ? `tersedia ${formatQty(available)} — kurang untuk pesanan`
+                    : `tersedia ${formatQty(available)}`
               }
             />
             <Stat

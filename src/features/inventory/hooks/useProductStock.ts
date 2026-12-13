@@ -13,6 +13,10 @@ interface UseProductStockResult {
   product: Product | null;
   /** Decimal string. The quantity THIS warehouse holds right now. */
   qtyOnHand: string | null;
+  /** DIPESAN at this warehouse — open Pesanan. "0" when none; null until read. */
+  reserved: string | null;
+  /** TERSEDIA = fisik − dipesan; may be negative. Null until read. */
+  available: string | null;
   loading: boolean;
   error: string | null;
 }
@@ -84,12 +88,22 @@ export function useProductStock(
     };
   }, [productId, refreshKey]);
 
+  const qtyOnHand =
+    product && warehouseId
+      ? qtyAtWarehouse(product.stockByWarehouse, warehouseId)
+      : null;
+  // Only a shelf something is ordered from carries the split (see the
+  // product API); elsewhere dipesan is 0 and tersedia IS fisik.
+  const row =
+    product && warehouseId
+      ? product.stockByWarehouse.find((entry) => entry.warehouseId === warehouseId)
+      : undefined;
+
   return {
     product,
-    qtyOnHand:
-      product && warehouseId
-        ? qtyAtWarehouse(product.stockByWarehouse, warehouseId)
-        : null,
+    qtyOnHand,
+    reserved: qtyOnHand === null ? null : (row?.reserved ?? "0"),
+    available: qtyOnHand === null ? null : (row?.available ?? qtyOnHand),
     loading,
     error,
   };
