@@ -53,6 +53,13 @@ const text = (key: string) => (r: StockOnHandExportRow) => r[key] || null;
 const number = (key: string) => (r: StockOnHandExportRow) =>
   r[key] === undefined || r[key] === "" ? null : Number(r[key]);
 
+/*
+  STOK FISIK, under its new header (13 December 2026) or the old one — the
+  server renamed "Qty" to "Qty fisik" when Dipesan/Tersedia arrived, and the
+  two deploys need not land together.
+*/
+const physical = (r: StockOnHandExportRow) => r["Qty fisik"] ?? r["Qty"];
+
 const STOCK_COLUMNS: SalesReportColumn<StockOnHandExportRow>[] = [
   {
     header: "Cabang",
@@ -76,10 +83,25 @@ const STOCK_COLUMNS: SalesReportColumn<StockOnHandExportRow>[] = [
   },
   { header: "Satuan", value: text("Satuan"), about: "Satuan produk" },
   {
-    header: "Qty",
-    value: number("Qty"),
+    header: "Qty fisik",
+    value: (r) => {
+      const value = physical(r);
+      return value === undefined || value === "" ? null : Number(value);
+    },
     type: "number",
-    about: "Stok saat ini di gudang itu",
+    about: "Stok yang ada di gudang itu saat ini",
+  },
+  {
+    header: "Dipesan",
+    value: (r) => Number(r["Dipesan"] || 0),
+    type: "number",
+    about: "Jumlah yang sudah dipesan pelanggan (pesanan belum selesai)",
+  },
+  {
+    header: "Tersedia",
+    value: (r) => Number(r["Tersedia"] || physical(r) || 0),
+    type: "number",
+    about: "Qty fisik − Dipesan; yang masih bisa dijual. Minus berarti kurang untuk pesanan",
   },
   {
     header: "Stok minimum",
@@ -90,7 +112,7 @@ const STOCK_COLUMNS: SalesReportColumn<StockOnHandExportRow>[] = [
   {
     header: "Di bawah minimum",
     value: (r) => {
-      const qty = Number(r["Qty"]);
+      const qty = Number(physical(r));
       const min = Number(r["Stok minimum"]);
       return min > 0 && qty < min ? "Ya" : "Tidak";
     },
@@ -109,7 +131,7 @@ const STOCK_COLUMNS: SalesReportColumn<StockOnHandExportRow>[] = [
     value: number("Nilai persediaan"),
     type: "number",
     width: 16,
-    about: "Qty × HPP rata-rata",
+    about: "Qty fisik × HPP rata-rata",
   },
 ];
 
@@ -166,7 +188,7 @@ export const stockOnHandReport: SalesReportDefinition<
     const rows = stockOnHandRows(await blob.text());
     return filters.includes("nonZero")
       ? rows
-      : rows.filter((row) => Number(row["Qty"]) === 0);
+      : rows.filter((row) => Number(physical(row)) === 0);
   },
 };
 
