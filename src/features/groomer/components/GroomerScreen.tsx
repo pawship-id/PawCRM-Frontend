@@ -2,14 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarOff, Coffee, RefreshCw, Sun } from "lucide-react";
+import { AlarmClock, CalendarOff, Coffee, RefreshCw, Sun } from "lucide-react";
 
 import { Alert, Button, Spinner } from "@/components";
 import { HOME_TRIP_LABELS } from "@/features/booking/homeTrip";
 import { cn } from "@/lib/utils";
 import type { HomeTripStatus } from "@/types/api";
 import type { GroomerJobs } from "@/types/groomer";
-import { longDate, shortDate, todayKey } from "../dates";
+import { clock, longDate, shortDate, todayKey } from "../dates";
 import { useGroomerActions } from "../hooks/useGroomerActions";
 import { useGroomerJobs } from "../hooks/useGroomerJobs";
 import { useNow } from "../hooks/useNow";
@@ -44,6 +44,21 @@ export function GroomerScreen() {
   const now = useNow(running);
 
   const openTab = data?.settings.allowOpenJobClaim ? "open" : null;
+  const requireAfter = data?.settings.requireAfterPhoto === true;
+
+  /*
+    THE NEXT ANIMAL OF MINE TODAY — the first booking still ahead of the clock
+    (BO, 14 December 2026: "user aware next booking jam brp"). The list is
+    already in time order; another day has no "next".
+  */
+  const nextUp =
+    date === todayKey()
+      ? data?.saya.find(
+          (booking) =>
+            new Date(booking.scheduledAt).getTime() > now &&
+            !booking.sessions.some((one) => one.mine && one.status === "in_progress"),
+        )
+      : undefined;
   // A tab that vanished (the manager switched it off) must not strand the screen.
   const activeTab: Tab = tab === "open" && !openTab ? "saya" : tab;
 
@@ -61,9 +76,10 @@ export function GroomerScreen() {
     onStart: (sessionId: string) =>
       void move(bookingId, sessionId, "in_progress", `${petName(bookingId) ?? "Sesi"} dimulai`),
     onFinish: (sessionId: string, afterCount: number) => {
-      // The server refuses too; asking first spares a round trip and says why —
+      // Only while the shop requires it (Pengaturan › Aplikasi groomer). The
+      // server refuses too; asking first spares a round trip and says why —
       // and the photograph is taken on the detail screen, not on a list.
-      if (afterCount === 0) {
+      if (requireAfter && afterCount === 0) {
         router.push(`/groomer/booking/${bookingId}?foto=after&sesi=${sessionId}`);
         return;
       }
@@ -135,6 +151,17 @@ export function GroomerScreen() {
 
           {data && activeTab === "saya" && (
             <>
+              {nextUp && (
+                <div className="mb-4 flex items-center gap-3 rounded-xl border border-primary/30 bg-tint-info px-4 py-3 text-primary">
+                  <AlarmClock className="size-5 flex-none" aria-hidden="true" />
+                  <p className="text-sm">
+                    Booking berikutnya{" "}
+                    <b className="text-base tabular-nums">jam {clock(nextUp.scheduledAt)}</b>
+                    {nextUp.pet.name && <> · {nextUp.pet.name}</>}
+                  </p>
+                </div>
+              )}
+
               <Section title="Ditugaskan ke Anda" note={`${data.saya.length} hewan`}>
                 {data.saya.length === 0 ? (
                   <Empty icon={<Coffee className="size-7" aria-hidden="true" />}>

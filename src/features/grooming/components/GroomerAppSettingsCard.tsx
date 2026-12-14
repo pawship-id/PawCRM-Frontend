@@ -82,6 +82,14 @@ export function GroomerAppSettingsCard() {
             disabled={!mayUpdate || state.saving}
             onChange={(checked) => state.setDraft({ ...draft, showOwnCommission: checked })}
           />
+          <SwitchRow
+            id="groomer-app-after-photo"
+            label="Wajib foto after sebelum sesi selesai"
+            hint="Groomer harus mengambil foto setelah selesai dulu, baru sesinya bisa ditutup. Kalau dimatikan, foto after boleh diisi atau dilewati."
+            checked={draft.requireAfterPhoto}
+            disabled={!mayUpdate || state.saving}
+            onChange={(checked) => state.setDraft({ ...draft, requireAfterPhoto: checked })}
+          />
         </div>
       )}
     </Card>

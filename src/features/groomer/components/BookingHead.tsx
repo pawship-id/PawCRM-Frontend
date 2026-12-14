@@ -1,4 +1,4 @@
-import { PawPrint, TriangleAlert } from "lucide-react";
+import { Clock, PawPrint, StickyNote, TriangleAlert } from "lucide-react";
 
 import type { GroomerBooking } from "@/types/groomer";
 import { clock } from "../dates";
@@ -37,7 +37,17 @@ export function BookingHead({
           <h3 className="truncate text-base font-bold">{pet.name ?? "Hewan"}</h3>
           {facts && <p className="text-xs text-muted">{facts}</p>}
         </div>
-        <p className="flex-none text-sm font-bold tabular-nums">{clock(booking.scheduledAt)}</p>
+        {/*
+          THE HOUR, BIG — a groomer glances at the list to know what comes next
+          and when (BO, 14 December 2026: "jam booking wajib tertera").
+        */}
+        <div className="flex-none rounded-lg bg-tint-info px-2.5 py-1 text-right text-primary">
+          <p className="text-xs font-semibold leading-tight">Jam</p>
+          <p className="flex items-center gap-1 text-lg font-extrabold leading-tight tabular-nums">
+            <Clock className="size-4" aria-hidden="true" />
+            <span aria-label={`Jam booking ${clock(booking.scheduledAt)}`}>{clock(booking.scheduledAt)}</span>
+          </p>
+        </div>
       </div>
 
       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -57,6 +67,18 @@ export function BookingHead({
 
       <HomeVisitInfo booking={booking} />
 
+      {/*
+        THE BOOKING'S NOTES, ALWAYS — folded card or not. They are what the
+        front desk wrote for whoever handles this animal today, and a note that
+        hides behind a tap is a note nobody reads (BO, 14 December 2026).
+      */}
+      {(booking.notes || booking.internalNotes) && (
+        <div className="mt-3 space-y-2 rounded-lg border border-border bg-background px-3 py-2 text-sm">
+          {booking.notes && <Note label="Catatan pesanan" text={booking.notes} />}
+          {booking.internalNotes && <Note label="Catatan internal" text={booking.internalNotes} />}
+        </div>
+      )}
+
       {showHandling && pet.handling && (
         <div className="mt-3 rounded-lg bg-tint-warning px-3 py-2 text-sm text-warning">
           <p className="text-xs font-semibold">Catatan penanganan</p>
@@ -64,5 +86,17 @@ export function BookingHead({
         </div>
       )}
     </>
+  );
+}
+
+function Note({ label, text }: { label: string; text: string }) {
+  return (
+    <div>
+      <p className="flex items-center gap-1 text-xs font-semibold text-muted">
+        <StickyNote className="size-3.5" aria-hidden="true" />
+        {label}
+      </p>
+      <p className="whitespace-pre-wrap text-foreground">{text}</p>
+    </div>
   );
 }

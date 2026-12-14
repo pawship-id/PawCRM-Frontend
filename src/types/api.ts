@@ -4569,6 +4569,8 @@ export interface GroomerAppSettings {
   showOwnCommission: boolean;
   /** The groomer may take a session nobody holds ("Open Job"). */
   allowOpenJobClaim: boolean;
+  /** Closing a session needs an "after" photo. Default OFF (BO, 14 Dec 2026). */
+  requireAfterPhoto: boolean;
 }
 
 export interface MyCommission {

@@ -5,18 +5,17 @@ import { useEffect, useState } from "react";
 /**
  * The current time, ticking every second while `active` — for a stopwatch.
  *
- * `active` false stops the interval entirely, so a screen with nothing running
- * does not wake the phone every second for nothing.
+ * `active` false slows it to once a minute rather than every second, so a
+ * screen with nothing running does not wake the phone needlessly — but
+ * "Booking berikutnya" still moves on when its hour passes.
  */
 export function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!active) return;
-
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), active ? 1000 : 60_000);
     return () => window.clearInterval(timer);
   }, [active]);
 

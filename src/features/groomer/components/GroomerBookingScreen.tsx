@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ChevronLeft, Dog, RefreshCw } from "lucide-react";
+import { ChevronLeft, Dog, Package, RefreshCw } from "lucide-react";
 
 import { Alert, Button, Spinner } from "@/components";
 import { useGroomerActions } from "../hooks/useGroomerActions";
@@ -13,6 +13,7 @@ import { HOME_TRIP_LABELS } from "@/features/booking/homeTrip";
 import { BookingHead } from "./BookingHead";
 import { HomeTripButton } from "./HomeVisit";
 import { arriveAsk, claimAsk, finishAsk, tripAsk, useGroomerConfirm } from "./GroomerConfirm";
+import { Pill } from "./Pill";
 import { RecordSheet } from "./RecordSheet";
 import { SessionRow } from "./SessionRow";
 
@@ -48,6 +49,8 @@ export function GroomerBookingScreen() {
   const now = useNow(running);
   const sheetSession = sheet ? booking?.sessions.find((one) => one.sessionId === sheet.sessionId) : undefined;
   const petName = booking?.pet.name ?? null;
+  const requireAfter = data?.settings.requireAfterPhoto === true;
+  const belongings = booking?.belongings ?? [];
 
   return (
     <div className="mx-auto w-full max-w-xl px-4 pb-24 pt-3">
@@ -104,6 +107,33 @@ export function GroomerBookingScreen() {
             </Button>
           )}
 
+          {/* TITIPAN OWNER — what came with the animal (BO, 14 December 2026). Read only. */}
+          {belongings.length > 0 && (
+            <>
+              <h2 className="mb-2 mt-5 flex items-center gap-1.5 text-sm font-semibold text-muted">
+                <Package className="size-4" aria-hidden="true" />
+                Titipan owner
+              </h2>
+              <ul className="divide-y divide-border rounded-lg border border-border bg-background text-sm">
+                {belongings.map((one) => (
+                  <li key={one._id} className="flex items-center justify-between gap-2 px-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      {one.name}
+                      {one.qty > 1 && <span className="text-muted tabular-nums"> × {one.qty}</span>}
+                    </span>
+                    {one.checkedOut ? (
+                      <Pill tone="success">sudah dikembalikan</Pill>
+                    ) : one.checkedIn ? (
+                      <Pill tone="info">dititip</Pill>
+                    ) : (
+                      <Pill>belum diterima</Pill>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
           <h2 className="mb-2 mt-5 text-sm font-semibold text-muted">Sesi</h2>
           <ul className="space-y-2">
             {booking.sessions.map((session) => (
@@ -117,7 +147,7 @@ export function GroomerBookingScreen() {
                   void move(booking.bookingId, session.sessionId, "in_progress", `${petName ?? "Sesi"} dimulai`)
                 }
                 onFinish={() => {
-                  if ((session.afterCount ?? 0) === 0) {
+                  if (requireAfter && (session.afterCount ?? 0) === 0) {
                     setSheet({ sessionId: session.sessionId, needAfter: true });
                     return;
                   }
@@ -148,6 +178,7 @@ export function GroomerBookingScreen() {
           booking={booking}
           session={sheetSession}
           needAfter={sheet.needAfter}
+          requireAfter={requireAfter}
           onClose={() => setSheet(null)}
           onChanged={() => void reload()}
         />
