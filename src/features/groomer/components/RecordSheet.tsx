@@ -42,6 +42,7 @@ export function RecordSheet({
   booking,
   session,
   needAfter,
+  requireAfter = false,
   onClose,
   onChanged,
 }: {
@@ -49,6 +50,8 @@ export function RecordSheet({
   session: GroomerSession;
   /** Opened because Selesaikan was pressed with no "after" photo. */
   needAfter: boolean;
+  /** The shop requires an "after" photo before a session closes. */
+  requireAfter?: boolean;
   onClose: () => void;
   /** The session changed on the server — reload. */
   onChanged: () => void;
@@ -119,7 +122,7 @@ export function RecordSheet({
         </DialogHeader>
 
         <div className="mt-3 space-y-4">
-          {needAfter && afterCount === 0 && (
+          {requireAfter && needAfter && afterCount === 0 && (
             <Alert variant="warning">
               Foto after belum ada. Ambil fotonya dulu, baru sesi ini bisa diselesaikan.
             </Alert>
@@ -163,8 +166,10 @@ export function RecordSheet({
             badge={
               afterCount > 0 ? (
                 <Pill tone="success">ada</Pill>
-              ) : (
+              ) : requireAfter ? (
                 <Pill tone="danger">wajib</Pill>
+              ) : (
+                <Pill>opsional</Pill>
               )
             }
             photos={media.filter((one) => one.kind === "after")}

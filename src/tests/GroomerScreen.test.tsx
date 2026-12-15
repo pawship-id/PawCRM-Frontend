@@ -300,9 +300,43 @@ describe("GroomerScreen — the list", () => {
     expect(screen.queryByRole("button", { name: /Hewan sudah datang/ })).not.toBeInTheDocument();
   });
 
-  it("sends a finish with no after photo to the detail, instead of finishing", async () => {
+  it("finishes a session with no after photo while the shop does not require one", async () => {
     groomer.jobs.mockResolvedValue(
       day({
+        saya: [
+          booking("b1", {
+            sessions: [session("s1", { status: "in_progress", startedAt: "2026-09-03T02:12:00.000Z" })],
+          }),
+        ],
+      }),
+    );
+    bookings.advanceSessionWork.mockResolvedValue({} as never);
+    const user = setup();
+    render();
+
+    await user.click(await screen.findByRole("button", { name: /Selesaikan/ }));
+    await confirmIn(user, "Selesaikan sesi");
+
+    expect(mockPush).not.toHaveBeenCalled();
+    expect(bookings.advanceSessionWork).toHaveBeenCalledWith("b1", "s1", "done");
+  });
+
+  it("shows the booking hour and its notes on the card", async () => {
+    groomer.jobs.mockResolvedValue(
+      day({ saya: [booking("b1", { notes: "minta selesai sebelum jam 2", internalNotes: "pernah gigit" })] }),
+    );
+    render();
+
+    expect(await screen.findByText("minta selesai sebelum jam 2")).toBeInTheDocument();
+    expect(screen.getByText("Catatan pesanan")).toBeInTheDocument();
+    expect(screen.getByText("pernah gigit")).toBeInTheDocument();
+    expect(screen.getAllByLabelText(/Jam booking/).length).toBeGreaterThan(0);
+  });
+
+  it("sends a finish with no after photo to the detail, when the shop requires one", async () => {
+    groomer.jobs.mockResolvedValue(
+      day({
+        settings: { showOwnCommission: false, allowOpenJobClaim: true, requireAfterPhoto: true },
         saya: [
           booking("b1", {
             sessions: [session("s1", { status: "in_progress", startedAt: "2026-09-03T02:12:00.000Z" })],
@@ -548,6 +582,10 @@ describe("GroomerBookingScreen — the detail", () => {
   });
 
   it("opens the sheet with its reason when sent here to take the after photo", async () => {
+    groomer.booking.mockResolvedValue({
+      ...detail(),
+      settings: { showOwnCommission: false, allowOpenJobClaim: true, requireAfterPhoto: true },
+    });
     mockSearch = new URLSearchParams("foto=after&sesi=s1");
     renderDetail();
 
@@ -561,6 +599,23 @@ describe("GroomerBookingScreen — the detail", () => {
     await user.click(await screen.findByRole("button", { name: /catatan & foto/i }));
 
     expect(await screen.findByDisplayValue("kusut di perut")).toBeInTheDocument();
+  });
+
+  it("lists the owner's belongings on the detail", async () => {
+    groomer.booking.mockResolvedValue(
+      detail({
+        belongings: [
+          { _id: "x1", name: "Kalung", qty: 1, checkedIn: true, checkedOut: false },
+          { _id: "x2", name: "Mangkok", qty: 2, checkedIn: true, checkedOut: true },
+        ],
+      }),
+    );
+    renderDetail();
+
+    expect(await screen.findByText("Titipan owner")).toBeInTheDocument();
+    expect(screen.getByText("Kalung")).toBeInTheDocument();
+    expect(screen.getByText("dititip")).toBeInTheDocument();
+    expect(screen.getByText("sudah dikembalikan")).toBeInTheDocument();
   });
 
   it("gives a colleague's session no control", async () => {

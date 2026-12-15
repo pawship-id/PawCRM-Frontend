@@ -59,7 +59,7 @@ describe("GroomerAppSettingsCard", () => {
     await user.click(screen.getByRole("button", { name: "Simpan" }));
 
     expect(tenants.updateSettings).toHaveBeenCalledWith({
-      groomerApp: { showOwnCommission: false, allowOpenJobClaim: true },
+      groomerApp: { showOwnCommission: false, allowOpenJobClaim: true, requireAfterPhoto: false },
     });
     await waitFor(() => expect(swalToast).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: "Simpan" })).not.toBeInTheDocument();

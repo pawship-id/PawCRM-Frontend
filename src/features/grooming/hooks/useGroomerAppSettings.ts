@@ -11,6 +11,7 @@ import type { GroomerAppSettings } from "@/types/api";
 export const GROOMER_APP_DEFAULTS: GroomerAppSettings = {
   showOwnCommission: false,
   allowOpenJobClaim: false,
+  requireAfterPhoto: false,
 };
 
 /**
@@ -64,7 +65,8 @@ export function useGroomerAppSettings() {
   const dirty =
     saved !== null &&
     (draft.showOwnCommission !== saved.showOwnCommission ||
-      draft.allowOpenJobClaim !== saved.allowOpenJobClaim);
+      draft.allowOpenJobClaim !== saved.allowOpenJobClaim ||
+      draft.requireAfterPhoto !== saved.requireAfterPhoto);
 
   async function save() {
     if (!dirty || saving) return;

@@ -88,12 +88,29 @@ export interface GroomerBooking {
     nextLabel: string | null;
   } | null;
   pet: GroomerPet;
+  /** "Catatan kunjungan" — about this appointment. */
+  notes?: string | null;
+  /** "Catatan internal" — the team's note on this booking. */
+  internalNotes?: string | null;
+  /** Titipan owner — only on the detail read. */
+  belongings?: GroomerBelonging[];
   sessions: GroomerSession[];
+}
+
+/** One thing the owner handed over, as the groomer sees it. */
+export interface GroomerBelonging {
+  _id: string;
+  name: string;
+  qty: number;
+  checkedIn: boolean;
+  checkedOut: boolean;
 }
 
 export interface GroomerSettings {
   showOwnCommission: boolean;
   allowOpenJobClaim: boolean;
+  /** Selesaikan needs an "after" photo first. Off by default (BO, 14 Dec 2026). */
+  requireAfterPhoto?: boolean;
 }
 
 export interface GroomerWeekDay {
