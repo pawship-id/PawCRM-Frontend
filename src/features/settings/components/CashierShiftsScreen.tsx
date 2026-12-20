@@ -1,6 +1,7 @@
 "use client";
 
-import { Download, RotateCcw } from "lucide-react";
+import { Download, LockKeyhole, RotateCcw } from "lucide-react";
+import { useState } from "react";
 
 import {
   Alert,
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { dayKeyOf, todayIso } from "@/features/booking/day";
 import { useBranchOptions } from "@/features/inventory/hooks/useBranchOptions";
 import { usePermissions } from "@/features/permissions";
+import { PosCloseShiftDialog } from "@/features/pos/components/PosCloseShiftDialog";
 import { useShiftReportDownload } from "@/features/pos/hooks/useShiftReportDownload";
 import type { PosShiftListItem, PosShiftStatus } from "@/types/api";
 import { formatMoney } from "@/utils/decimal";
@@ -112,13 +114,16 @@ const COLUMNS: DataTableColumn<PosShiftListItem>[] = [
 
 /**
  * Pengaturan › Shift kasir — every cashier shift, opening on the ones still
- * open. READ-ONLY by decision (20 October 2026): a shift is closed only from
- * the till, by the cashier who opened it.
+ * open.
  *
- * THE ONE ROW ACTION IS A DOWNLOAD (17 November 2026): a closed shift's payment
- * report, the same A4 the till offers right after Tutup Kasir — for an owner
- * checking an older shift, or a cashier who skipped it at the time. It changes
- * nothing, so it does not touch the read-only decision.
+ * A CLOSED SHIFT'S ROW ACTION IS A DOWNLOAD (17 November 2026): its payment
+ * report, the same A4 the till offers right after Tutup Kasir.
+ *
+ * AN OPEN SHIFT'S IS "TUTUP SHIFT" (20 December 2026, user request — this
+ * reverses the 20 October "read-only, closed only by its own cashier"
+ * decision): for a shift a cashier left open. It is the till's own Tutup Kasir
+ * dialog — the same count per payment method, the same Z-Report — gated on
+ * `posShifts:close`, which is also what the server checks.
  */
 export function CashierShiftsScreen() {
   const { can } = usePermissions();
@@ -126,6 +131,9 @@ export function CashierShiftsScreen() {
   const { shifts, pagination, query, loading, error, setQuery, refetch } =
     useCashierShifts();
   const shiftReport = useShiftReportDownload();
+  const canClose = can("posShifts", "close");
+  /** The open shift whose Tutup Kasir dialog is showing. */
+  const [closing, setClosing] = useState<PosShiftListItem | null>(null);
 
   const columns: DataTableColumn<PosShiftListItem>[] = [
     ...COLUMNS,
@@ -153,6 +161,11 @@ export function CashierShiftsScreen() {
             )}
             Laporan
           </Button>
+        ) : canClose ? (
+          <Button variant="secondary" size="sm" onClick={() => setClosing(shift)}>
+            <LockKeyhole className="size-4" />
+            Tutup shift
+          </Button>
         ) : null,
     },
   ];
@@ -167,7 +180,7 @@ export function CashierShiftsScreen() {
       <SettingsPageHeader
         tab="sistem"
         title="Shift kasir"
-        description="Shift yang dibuka di kasir, terbaru di atas. Shift hanya bisa ditutup dari layar kasir oleh kasir yang membukanya."
+        description="Shift yang dibuka di kasir, terbaru di atas. Shift yang lupa ditutup bisa ditutup dari sini dengan tombol Tutup shift."
       />
 
       <FilterBar
@@ -223,6 +236,21 @@ export function CashierShiftsScreen() {
         onPageSizeChange={(limit) => setQuery({ limit, page: 1 })}
       />
       {shiftReport.portal}
+      {closing && (
+        <PosCloseShiftDialog
+          shift={closing}
+          open
+          fromSettings
+          cashierName={closing.cashierName}
+          onOpenChange={(next) => {
+            if (!next) setClosing(null);
+          }}
+          onClosed={() => {
+            setClosing(null);
+            refetch();
+          }}
+        />
+      )}
     </div>
   );
 }

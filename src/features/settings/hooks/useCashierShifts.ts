@@ -38,9 +38,8 @@ const EMPTY_PAGE: PageResult<PosShiftListItem>["pagination"] = {
 };
 
 /**
- * Owns the shift list's query and fetching. Read-only — closing a shift stays
- * on the till, by the cashier who opened it — so `refetch` is only the manual
- * reload. Mirrors useAuditLogs.
+ * Owns the shift list's query and fetching. `refetch` is the manual reload,
+ * and runs again after a shift is closed from the list. Mirrors useAuditLogs.
  */
 export function useCashierShifts() {
   const [query, setQueryState] = usePersistentState<CashierShiftsQuery>(

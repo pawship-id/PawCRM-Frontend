@@ -81,8 +81,21 @@ export function PosCloseShiftDialog({
   onClosed,
   onOpenChange,
   onCartSettled,
+  cashierName,
+  fromSettings = false,
 }: {
   shift: PosShift;
+  /**
+   * Whose shift this is, for the payment report. Defaults to the signed-in
+   * user — right at the till, wrong when an admin closes someone else's.
+   */
+  cashierName?: string | null;
+  /**
+   * Opened from Pengaturan › Shift kasir (20 December 2026, user request): an
+   * admin closing a shift a cashier left open. Unfinished baskets can only be
+   * listed there, not settled — see PosUnfinishedCarts.
+   */
+  fromSettings?: boolean;
   open: boolean;
   onClosed: () => void;
   onOpenChange: (open: boolean) => void;
@@ -250,7 +263,8 @@ export function PosCloseShiftDialog({
             downloadError={shiftReport.error}
             onDownload={() =>
               void shiftReport.download(closed._id, {
-                cashierName: user?.fullName ?? null,
+                cashierName:
+                  cashierName !== undefined ? cashierName : (user?.fullName ?? null),
               })
             }
             onDone={onClosed}
@@ -271,9 +285,13 @@ export function PosCloseShiftDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Tutup kasir</DialogTitle>
+              <DialogTitle>
+                {fromSettings ? `Tutup shift ${shift.shiftNumber}` : "Tutup kasir"}
+              </DialogTitle>
               <DialogDescription>
-                Cocokkan tiap metode pembayaran, lalu tutup kasir.
+                {fromSettings
+                  ? `Shift ${cashierName ?? "kasir"}. Hitung uang di laci dan cocokkan tiap metode pembayaran, lalu tutup shift.`
+                  : "Cocokkan tiap metode pembayaran, lalu tutup kasir."}
               </DialogDescription>
             </DialogHeader>
 
@@ -284,6 +302,7 @@ export function PosCloseShiftDialog({
             {unfinished && unfinished.length > 0 && (
               <PosUnfinishedCarts
                 carts={unfinished}
+                readOnly={fromSettings}
                 onSettled={(cartId) => {
                   setUnfinished((rows) => (rows ?? []).filter((row) => row._id !== cartId));
                   setError(null);
