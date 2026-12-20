@@ -67,7 +67,7 @@ export const SETTINGS_PATHS = {
   peran: `${ROOT}/roles`,
   aksesCabang: `${ROOT}/branch-access`,
   riwayat: `${ROOT}/activity-log`,
-  /** Read-only: a shift is closed only from the till, by its own cashier. */
+  /** Shift list; an open shift can be closed here too (20 Dec 2026). */
   shiftKasir: `${ROOT}/pos-shifts`,
 } as const;
 

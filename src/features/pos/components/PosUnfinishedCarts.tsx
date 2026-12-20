@@ -28,10 +28,17 @@ import type { PosTransaction } from "@/types/api";
 export function PosUnfinishedCarts({
   carts,
   onSettled,
+  readOnly = false,
 }: {
   carts: PosTransaction[];
   /** One basket is no longer stranded — the caller drops it from the list. */
   onSettled: (cartId: string) => void;
+  /**
+   * Closing from Pengaturan › Shift kasir (20 December 2026): the server only
+   * lets a basket be parked or thrown away by a caller with an open shift at
+   * that branch, so there the list only says which baskets are in the way.
+   */
+  readOnly?: boolean;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState<string | null>(null);
@@ -62,9 +69,9 @@ export function PosUnfinishedCarts({
           {carts.length} keranjang belum selesai
         </h3>
         <p className="mt-1 text-sm text-foreground">
-          Kasir belum bisa ditutup. Bayar keranjangnya dulu, atau pilih salah satu di bawah. Kalau
-          ditinggal, keranjang ini tidak bisa dibuka shift berikutnya dan booking di dalamnya
-          tertahan.
+          {readOnly
+            ? "Shift belum bisa ditutup. Keranjang ini harus dibayar, dititipkan ke cabang, atau dibuang dulu dari layar kasir oleh kasir pemilik shift."
+            : "Kasir belum bisa ditutup. Bayar keranjangnya dulu, atau pilih salah satu di bawah. Kalau ditinggal, keranjang ini tidak bisa dibuka shift berikutnya dan booking di dalamnya tertahan."}
         </p>
       </div>
 
@@ -89,7 +96,7 @@ export function PosUnfinishedCarts({
                 {cart.items.some((item) => item.bookingId) ? " · ada booking" : ""}
               </p>
 
-              {discarding === cart._id ? (
+              {readOnly ? null : discarding === cart._id ? (
                 <div className="mt-2 space-y-2">
                   <p className="text-sm text-foreground">
                     Buang {label}? Isinya hilang dan booking di dalamnya dilepas.
