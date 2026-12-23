@@ -196,6 +196,10 @@ export function MembershipPlanDetail({ id }: { id: string }) {
               label="Tawarkan perpanjangan"
               value={`${plan.renewalOfferDays} hari sebelum berakhir`}
             />
+            <Row
+              label="Tier"
+              value={plan.tier ? `${plan.tier.name} · peringkat ${plan.tier.rank}` : "Tanpa tier"}
+            />
             <Row label="Website" value={publicText} />
           </dl>
 

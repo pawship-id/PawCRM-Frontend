@@ -115,6 +115,18 @@ beforeEach(() => {
     items: [{ _id: "b1", name: "Pusat" }],
     pagination: { page: 1, limit: 100, total: 1, totalPages: 1 },
   });
+  mocked.listTiers.mockResolvedValue([
+    { code: "LITE", name: "Lite", rank: 1, plans: [{ id: "p-lite", name: "LITE" }] },
+    {
+      code: "EXPLORER",
+      name: "Explorer",
+      rank: 2,
+      plans: [
+        { id: "p1", name: "Explorer" },
+        { id: "p-renew", name: "EXPLORER RENEW" },
+      ],
+    },
+  ]);
 });
 
 describe("MembershipPlanForm", () => {
@@ -284,5 +296,55 @@ describe("MembershipPlanForm", () => {
 
     await waitFor(() => expect(mocked.updatePlan).toHaveBeenCalled());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  /* TIER MEMBER (A4, 23 Dec 2026). */
+  it("joins an existing tier and names the other plans on it", async () => {
+    mocked.updatePlan.mockResolvedValue(editablePlan());
+    const user = userEvent.setup();
+    renderWithAuth(<MembershipPlanForm plan={editablePlan()} />);
+
+    await user.click(await screen.findByRole("button", { name: /^Tier/ }));
+    await user.click(await screen.findByRole("option", { name: /Explorer/ }));
+    // This plan is p1 — only the renew plan is "the other one".
+    expect(screen.getByText("Dipakai juga oleh: EXPLORER RENEW.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Simpan paket" }));
+    await waitFor(() => expect(mocked.updatePlan).toHaveBeenCalled());
+    expect(mocked.updatePlan.mock.calls[0][1].tier).toEqual({ name: "Explorer", rank: 2 });
+  });
+
+  it("a new tier needs a rank before it can be saved", async () => {
+    mocked.updatePlan.mockResolvedValue(editablePlan());
+    const user = userEvent.setup();
+    renderWithAuth(<MembershipPlanForm plan={editablePlan()} />);
+
+    await user.click(await screen.findByRole("button", { name: /^Tier/ }));
+    await user.click(await screen.findByRole("option", { name: "Tier baru…" }));
+    await user.type(screen.getByLabelText("Nama tier"), "Voyager");
+
+    const save = screen.getByRole("button", { name: "Simpan paket" });
+    expect(save).toBeDisabled();
+    expect(screen.getByText("Isi peringkat tier (1–99).")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Peringkat"), "3");
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    await waitFor(() => expect(mocked.updatePlan).toHaveBeenCalled());
+    expect(mocked.updatePlan.mock.calls[0][1].tier).toEqual({ name: "Voyager", rank: 3 });
+  });
+
+  it("Tanpa tier sends null", async () => {
+    mocked.updatePlan.mockResolvedValue(editablePlan());
+    const user = userEvent.setup();
+    renderWithAuth(
+      <MembershipPlanForm plan={{ ...editablePlan(), tier: { code: "EXPLORER", name: "Explorer", rank: 2 } }} />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: /^Tier/ }));
+    await user.click(await screen.findByRole("option", { name: "Tanpa tier" }));
+    await user.click(screen.getByRole("button", { name: "Simpan paket" }));
+    await waitFor(() => expect(mocked.updatePlan).toHaveBeenCalled());
+    expect(mocked.updatePlan.mock.calls[0][1].tier).toBeNull();
   });
 });

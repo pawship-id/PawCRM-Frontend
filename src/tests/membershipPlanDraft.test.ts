@@ -4,6 +4,7 @@ import {
   draftToBenefitInput,
   draftToOptionInput,
   draftToPayload,
+  draftTier,
   estimatePlan,
   newBenefitDraft,
   newOptionDraft,
@@ -403,3 +404,51 @@ describe("preview estimate", () => {
     expect(estimate.hasUnpriced).toBe(true);
   });
 });
+
+describe("tier (A4)", () => {
+  it("reads a plan's tier into the draft and back", () => {
+    const draft = planToDraft({ ...planToDraftBase(), tier: { code: "LITE", name: "Lite", rank: 1 } });
+    expect(draft.tierName).toBe("Lite");
+    expect(draft.tierRank).toBe("1");
+    expect(draftToPayload(draft).tier).toEqual({ name: "Lite", rank: 1 });
+  });
+
+  it("an empty name is no tier", () => {
+    expect(draftTier({ tierName: "  ", tierRank: "3" })).toBeNull();
+    expect(draftToPayload(planToDraft()).tier).toBeNull();
+  });
+
+  it("blocks a tier without a valid rank", () => {
+    const draft = { ...planToDraft(), name: "Lite", price: "100000", tierName: "Lite", tierRank: "" };
+    draft.benefits = [];
+    expect(planBlockedReason(draft)).toBe("Isi peringkat tier (1–99).");
+    expect(planBlockedReason({ ...draft, tierRank: "100" })).toBe("Isi peringkat tier (1–99).");
+    expect(planBlockedReason({ ...draft, tierRank: "2" })).toBeNull();
+  });
+});
+
+function planToDraftBase() {
+  return {
+    id: "p",
+    code: "LITE",
+    name: "LITE",
+    description: null,
+    serviceKinds: [],
+    price: "100000",
+    durationDays: 30,
+    durationMonths: 1,
+    attachTo: "pet" as const,
+    petSpecies: [],
+    priceMode: "fixed" as const,
+    variantPrices: [],
+    eligibility: "all" as const,
+    branchIds: [],
+    publicDisplay: { visible: false, featured: false, order: 0, badge: null },
+    renewalOfferDays: 30,
+    isActive: true,
+    benefits: [],
+    createdAt: null,
+    updatedAt: null,
+    deletedAt: null,
+  };
+}
