@@ -5958,6 +5958,11 @@ export interface Pet {
   preferences: PetPreferences;
   /** The medical file — see `PetMedical`. */
   medical: PetMedical;
+  /**
+   * Clothing measurements (23 Dec 2026) — also read and written by the
+   * customer app. Old pets have no key, so it is optional here.
+   */
+  clothingSize?: PetClothingSize;
   photo: MediaAsset | null;
   /** Still in the tenant's care. See the two-axes note above. */
   isActive: boolean;
@@ -6094,6 +6099,19 @@ export interface UpdatePetInput {
   internalNotes?: string | null;
   photo?: MediaAsset | null;
   isActive?: boolean;
+  /** Merged onto the stored one by the server: send only what changed. */
+  clothingSize?: Partial<PetClothingSize>;
+}
+
+/** The clothing sizes the shop sells — mirrors CLOTHING_SIZES on the backend. */
+export const CLOTHING_SIZES = ["XS", "S", "M", "L", "XL", "2L", "3L", "4L", "5L", "6L", "7L"] as const;
+export type ClothingSize = (typeof CLOTHING_SIZES)[number];
+
+export interface PetClothingSize {
+  chestCm: number | null;
+  neckCm: number | null;
+  backCm: number | null;
+  usualSize: ClothingSize | null;
 }
 
 /**

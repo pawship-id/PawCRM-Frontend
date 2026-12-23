@@ -95,6 +95,28 @@ export function describe(log: AuditLog): string | null {
     if (fields.length) parts.push(`Diubah: ${fields.join(", ")}`);
   }
 
+  /* A pet profile edited by its owner in the customer app (23 Dec 2026). */
+  if (log.action === "pet_update_from_app" && Array.isArray(meta.changes)) {
+    parts.push(text(meta.petName));
+    const words: Record<string, string> = {
+      size: "ukuran",
+      furType: "jenis bulu",
+      weightKg: "berat",
+      clothingSize: "ukuran baju",
+      name: "nama",
+      breed: "ras",
+      birthDate: "tgl lahir",
+    };
+    const changed = (meta.changes as { field?: string; before?: unknown; after?: unknown }[]).map((c) => {
+      const field = String(c.field ?? "");
+      const word = words[field] ?? field;
+      return ["size", "furType", "weightKg"].includes(field)
+        ? `${word} ${String(c.before ?? "—")} → ${String(c.after ?? "—")}`
+        : word;
+    });
+    if (changed.length) parts.push(`Diubah: ${changed.join(", ")}`);
+  }
+
   if (log.action === "product_bulk_update") {
     parts.push(`${meta.updatedCount ?? 0} produk diperbarui`);
     if (meta.failedCount) parts.push(`${meta.failedCount} gagal`);

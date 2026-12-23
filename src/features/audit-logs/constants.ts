@@ -390,6 +390,11 @@ const ACTION_META: Record<string, ActionMeta> = {
     tone: "neutral",
     category: "pengaturan",
   },
+  pet_update_from_app: {
+    label: "Profil hewan diubah dari app",
+    tone: "warning",
+    category: "layanan",
+  },
   api_client_revoked: {
     label: "API key dicabut",
     tone: "danger",
