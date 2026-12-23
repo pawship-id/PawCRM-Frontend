@@ -67,6 +67,9 @@ export const SETTINGS_PATHS = {
   peran: `${ROOT}/roles`,
   aksesCabang: `${ROOT}/branch-access`,
   riwayat: `${ROOT}/activity-log`,
+  /** API keys for the customer app, and their request log (23 Dec 2026). */
+  integrasi: `${ROOT}/integrations`,
+  integrasiLog: `${ROOT}/integrations/logs`,
   /** Shift list; an open shift can be closed here too (20 Dec 2026). */
   shiftKasir: `${ROOT}/pos-shifts`,
 } as const;
