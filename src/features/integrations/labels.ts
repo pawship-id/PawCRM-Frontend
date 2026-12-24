@@ -1,5 +1,5 @@
 import { env } from "@/utils/env";
-import type { ApiClientEnvironment } from "@/types/integration";
+import type { ApiClientEnvironment, WebhookDeliveryStatus, WebhookEvent } from "@/types/integration";
 
 export const ENVIRONMENT_LABEL: Record<ApiClientEnvironment, string> = {
   live: "Live",
@@ -53,3 +53,35 @@ export function codeLabel(code: string | null): string | null {
   if (!code) return null;
   return CODE_LABEL[code] ?? code;
 }
+
+/* ── webhook (A6) ── */
+
+export const WEBHOOK_EVENTS: { value: WebhookEvent; label: string; description: string }[] = [
+  {
+    value: "booking.status_changed",
+    label: "Status booking berubah",
+    description: "Mis. Requested → Confirmed, Arrived, Completed, Cancelled.",
+  },
+  {
+    value: "booking.rescheduled",
+    label: "Booking dijadwalkan ulang",
+    description: "Tanggal atau jam booking diganti.",
+  },
+  {
+    value: "membership.changed",
+    label: "Membership berubah",
+    description: "Kartu terbit, aktif setelah lunas, dijeda, dibatalkan, tanggal/jatah dikoreksi, dipindah.",
+  },
+];
+
+export function webhookEventLabel(type: string): string {
+  if (type === "ping") return "Tes webhook";
+  return WEBHOOK_EVENTS.find((event) => event.value === type)?.label ?? type;
+}
+
+export const DELIVERY_STATUS: Record<WebhookDeliveryStatus, { label: string; className: string }> = {
+  pending: { label: "Menunggu coba lagi", className: "bg-tint-warning text-warning" },
+  sending: { label: "Sedang dikirim", className: "bg-tint-info text-info" },
+  delivered: { label: "Terkirim", className: "bg-tint-success text-success" },
+  failed: { label: "Gagal", className: "bg-tint-danger text-danger" },
+};

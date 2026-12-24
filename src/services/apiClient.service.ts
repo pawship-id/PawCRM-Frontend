@@ -6,6 +6,10 @@ import type {
   ApiLogsQuery,
   ApiRequestLog,
   CreatedApiClient,
+  SetWebhookInput,
+  WebhookDeliveriesQuery,
+  WebhookDelivery,
+  WebhookSecretResult,
 } from "@/types/integration";
 
 /**
@@ -29,4 +33,28 @@ export const apiClientService = {
         outcome: query.outcome,
       },
     }),
+
+  /* ── webhook (A6) ── */
+  setWebhook: (id: string, input: SetWebhookInput) =>
+    apiClient.put<WebhookSecretResult>(`/api-clients/${id}/webhook`, input),
+
+  removeWebhook: (id: string) => apiClient.delete<ApiClient>(`/api-clients/${id}/webhook`),
+
+  rotateWebhookSecret: (id: string) =>
+    apiClient.post<WebhookSecretResult>(`/api-clients/${id}/webhook/rotate-secret`),
+
+  testWebhook: (id: string) => apiClient.post<WebhookDelivery>(`/api-clients/${id}/webhook/test`),
+
+  webhookDeliveries: (query: WebhookDeliveriesQuery = {}) =>
+    apiClient.get<PageResult<WebhookDelivery>>("/api-clients/webhook-deliveries", {
+      query: {
+        page: query.page,
+        limit: query.limit,
+        apiClientId: query.apiClientId,
+        status: query.status,
+      },
+    }),
+
+  redeliverWebhook: (deliveryId: string) =>
+    apiClient.post<WebhookDelivery>(`/api-clients/webhook-deliveries/${deliveryId}/redeliver`),
 };

@@ -70,6 +70,7 @@ export const SETTINGS_PATHS = {
   /** API keys for the customer app, and their request log (23 Dec 2026). */
   integrasi: `${ROOT}/integrations`,
   integrasiLog: `${ROOT}/integrations/logs`,
+  integrasiWebhook: `${ROOT}/integrations/webhooks`,
   /** Shift list; an open shift can be closed here too (20 Dec 2026). */
   shiftKasir: `${ROOT}/pos-shifts`,
 } as const;

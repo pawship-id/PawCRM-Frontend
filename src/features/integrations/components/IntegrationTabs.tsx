@@ -9,6 +9,7 @@ export function IntegrationTabs() {
       ariaLabel="Bagian integrasi"
       tabs={[
         { label: "API key", href: SETTINGS_PATHS.integrasi, exact: true },
+        { label: "Webhook", href: SETTINGS_PATHS.integrasiWebhook },
         { label: "Log permintaan", href: SETTINGS_PATHS.integrasiLog },
       ]}
     />
