@@ -13,6 +13,7 @@ import { apiClientService } from "@/services/apiClient.service";
 import type { ApiClient } from "@/types/integration";
 
 import { ENVIRONMENT_LABEL, formatDateTime, integrationBaseUrl } from "../labels";
+import { AppBookingSettingsCard } from "./AppBookingSettingsCard";
 import { CreateApiKeyDialog } from "./CreateApiKeyDialog";
 import { IntegrationTabs } from "./IntegrationTabs";
 
@@ -182,6 +183,8 @@ export function ApiClientsScreen() {
           </p>
         }
       />
+
+      <AppBookingSettingsCard />
 
       <CreateApiKeyDialog open={creating} onOpenChange={setCreating} onCreated={() => void load()} />
 

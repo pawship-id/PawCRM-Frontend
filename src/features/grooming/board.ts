@@ -6,6 +6,7 @@ import type {
   BookingAddon,
   BookingLocation,
   BookingMainService,
+  BookingOrigin,
   BookingSession,
   BookingStatus,
   TripLeg,
@@ -449,6 +450,12 @@ export interface GroomingFilters {
    * cancelled.
    */
   billings: BillingState[];
+  /**
+   * ASAL (A5, 23 December 2026) — how the booking came to exist; "App" finds
+   * what customers booked themselves. Optional: a filter saved before it
+   * existed reads as "every origin".
+   */
+  origins?: BookingOrigin[];
 }
 
 export const DEFAULT_FILTERS: GroomingFilters = {
@@ -458,6 +465,7 @@ export const DEFAULT_FILTERS: GroomingFilters = {
   locations: [],
   legs: [],
   billings: [],
+  origins: [],
 };
 
 export function countFilters(filters: GroomingFilters): number {
@@ -468,6 +476,7 @@ export function countFilters(filters: GroomingFilters): number {
     filters.locations,
     filters.legs,
     filters.billings ?? [],
+    filters.origins ?? [],
   ].filter((values) => values.length > 0).length;
 }
 
@@ -506,6 +515,12 @@ export function matchesFilters(
     return false;
   }
   if (filters.billings?.length && !filters.billings.includes(row.billing)) {
+    return false;
+  }
+  if (
+    filters.origins?.length &&
+    !filters.origins.includes(row.booking.origin ?? "booking")
+  ) {
     return false;
   }
 

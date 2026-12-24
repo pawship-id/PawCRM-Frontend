@@ -170,6 +170,14 @@ export function GroomingBookingsTable({
               Dari kasir
             </Badge>
           )}
+          {booking.origin === "app" && (
+            <Badge
+              variant="outline"
+              className="mt-1 block w-fit border-transparent bg-tint-info text-info"
+            >
+              Dari app
+            </Badge>
+          )}
         </>
       ),
     },

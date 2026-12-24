@@ -130,6 +130,7 @@ const ORIGIN_LABEL: Record<string, string> = {
   booking: "Booking",
   pos_adhoc: "Kasir",
   invoice_adhoc: "Faktur",
+  app: "App",
 };
 
 /* Every rung a booking can stand on — `rescheduled` is a note, never a place. */
