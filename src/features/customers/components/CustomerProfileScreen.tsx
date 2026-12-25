@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/features/permissions";
 import { CustomerMembershipSection } from "@/features/memberships";
+import { CustomerLoyaltySection } from "@/features/loyalty";
 import { CustomerPetsSection } from "@/features/pets";
 import { ApiError } from "@/services/api-error";
 import { customerService } from "@/services/customer.service";
@@ -317,6 +318,13 @@ export function CustomerProfileScreen({ id }: { id: string }) {
           description="Kartu per hewan, kartu yang melekat ke pelanggan, dan riwayatnya."
         >
           <CustomerMembershipSection customerId={customer._id} />
+        </Card>
+      </Can>
+
+      {/* ── POIN (Loyalti B1) — hidden while the loyalti module is off ── */}
+      <Can feature="loyaltyPoints" action="read">
+        <Card title="Poin" description="Saldo poin loyalti, yang didapat bulan dan tahun ini, dan riwayatnya.">
+          <CustomerLoyaltySection customerId={customer._id} customerName={customer.name} />
         </Card>
       </Can>
 

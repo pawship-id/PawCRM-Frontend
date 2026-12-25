@@ -188,6 +188,9 @@ export const PERMISSION_CATALOG = {
    * `/promos/quote` is opened by the sales grants. Mirrors the server's catalog.
    */
   promos: ["create", "read", "update", "delete"],
+  /** Loyalti (B1, 25 Dec 2026): the points ledger and its rule book. */
+  loyaltyPoints: ["read", "adjust"],
+  loyaltySettings: ["read", "update"],
   // `remapHistory`: re-point OLD lines at a new lini/cabang (Terapkan ke data lama, 6 Okt). Owner only by default.
   chartOfAccounts: ["create", "read", "update", "delete", "restore", "remapHistory"],
   // A posted journal entry is immutable: no delete, no restore. `reverse` is

@@ -384,6 +384,18 @@ const ACTION_META: Record<string, ActionMeta> = {
     category: "layanan",
   },
 
+  // Promosi › Loyalti (B1, 25 Dec 2026).
+  loyalty_points_adjusted: {
+    label: "Poin pelanggan dikoreksi",
+    tone: "warning",
+    category: "membership",
+  },
+  loyalty_settings_updated: {
+    label: "Pengaturan loyalti diubah",
+    tone: "warning",
+    category: "membership",
+  },
+
   // Pengaturan › Integrasi (23 Dec 2026).
   api_client_created: {
     label: "API key dibuat",
