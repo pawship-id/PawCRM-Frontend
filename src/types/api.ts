@@ -2345,7 +2345,10 @@ export interface PosPayment {
 export interface PosTotals {
   subtotal: string;
   itemDiscount: string;
+  /** The basket discount — the points spent included (`pointsDiscount`). */
   cartDiscount: string;
+  /** Loyalti B2 — how much of `cartDiscount` was paid with points. */
+  pointsDiscount?: string;
   otherCharges: string;
   dpp: string;
   tax: string;
@@ -2378,6 +2381,8 @@ export interface PosRunningTotals {
   /** Promo V1 — Σ the lines' `promoDiscount`, when the server sends it. */
   promoDiscount?: string;
   cartDiscount: string;
+  /** Loyalti B2 — "Pakai poin", off the bill after every other discount. */
+  pointsDiscount?: string;
   otherCharges: string;
   /** What is owed BEFORE tax is separated out. Not what a payment must cover. */
   net: string;
@@ -2477,6 +2482,13 @@ export interface PosTransaction {
   } | null;
   items: PosItem[];
   cartDiscount: PosDiscount | null;
+  /** Loyalti B2 — the points this basket spends. */
+  pointsRedeemed?: PosPointsRedeemed | null;
+  /**
+   * Loyalti B2 — the customer's balance and what this bill may take. Absent
+   * when the program is off or there is no customer: the till hides the row.
+   */
+  loyalty?: PosLoyaltyInfo;
   otherCharges: PosCharge[];
   note: string | null;
   payments: PosPayment[];
@@ -2946,6 +2958,8 @@ export interface PosReceipt {
    */
   cashierName: string | null;
   customerName: string | null;
+  /** Loyalti B2 — Poin dipakai · Poin didapat · Saldo poin (saldo hari ini). */
+  loyalty?: { redeemed: number; earned: number; balance: number } | null;
   items: PosReceiptItem[];
   otherCharges: PosCharge[];
   totals: PosTotals | null;
@@ -3262,8 +3276,26 @@ export interface PosItemTripInput {
  * post-item-discount subtotal, so changing one line changes what every other
  * figure means.
  */
+/** Loyalti B2 — points spent on a basket. */
+export interface PosPointsRedeemed {
+  points: number;
+  pointValue: number;
+  /** Rupiah they take off. */
+  amount: string;
+}
+
+/** Loyalti B2 — what the till shows beside the customer. */
+export interface PosLoyaltyInfo {
+  balance: number;
+  maxPoints: number;
+  pointValue: number;
+  minPoints: number;
+}
+
 export interface UpdateCartInput {
   items?: PosItemInput[];
+  /** Loyalti B2 — `{ points }`; 0 or null stops using points. */
+  pointsRedeem?: { points: number } | null;
   cartDiscount?: {
     mode: PosDiscountMode;
     value: string;

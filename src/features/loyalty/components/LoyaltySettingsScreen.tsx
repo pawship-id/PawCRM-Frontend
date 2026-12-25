@@ -73,8 +73,8 @@ export function LoyaltySettingsScreen() {
       )}
 
       <Alert variant="info">
-        Poin dari belanja dan pakai poin di kasir sedang disiapkan. Pengaturan ini langsung dipakai begitu fiturnya aktif.
-        Koreksi poin manual di profil pelanggan sudah bisa dipakai sekarang.
+        Poin belanja masuk saat transaksi lunas (kasir dan faktur), dan pelanggan bisa pakai poin di kasir. Pakai poin di
+        Faktur penjualan menyusul.
       </Alert>
 
       <Card title="Program loyalti" description="Saklar utama. Saat mati, pelanggan tidak dapat atau memakai poin di mana pun. Saldo yang sudah ada tetap tersimpan.">

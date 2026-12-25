@@ -132,6 +132,8 @@ interface UsePosCartResult {
     },
   ) => Promise<boolean>;
   setCartDiscount: (discount: UpdateCartInput["cartDiscount"]) => Promise<void>;
+  /** Loyalti B2 — points to spend on this basket; 0 stops using them. */
+  setPoints: (points: number) => Promise<void>;
   setCharges: (charges: PosTransaction["otherCharges"]) => Promise<void>;
   /** The transaction's free-text note, or null to clear it (FR-5). */
   setNote: (note: string | null) => Promise<void>;
@@ -967,6 +969,13 @@ export function usePosCart(
     [send],
   );
 
+  const setPoints = useCallback(
+    async (points: number) => {
+      await send({ pointsRedeem: points > 0 ? { points } : null });
+    },
+    [send],
+  );
+
   /**
    * Who the basket belongs to (FR-2).
    *
@@ -1089,6 +1098,7 @@ export function usePosCart(
     setItemBenefit,
     setItemBenefits,
     setCartDiscount,
+    setPoints,
     setCharges,
     setNote,
     setSyncOnline,

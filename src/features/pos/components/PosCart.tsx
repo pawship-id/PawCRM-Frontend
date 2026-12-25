@@ -39,6 +39,7 @@ import { PosCartLine } from "./PosCartLine";
 import { PosLineDialog } from "./PosLineDialog";
 import { PosCustomerSection } from "./PosCustomerSection";
 import { PosDiscountPopover } from "./PosDiscountPopover";
+import { PosPointsPopover } from "./PosPointsPopover";
 import { PosNoteEditor } from "./PosNoteEditor";
 import { PosOtherChargesEditor } from "./PosOtherChargesEditor";
 import { PosVisitFeeLine } from "./PosVisitFeeLine";
@@ -213,6 +214,7 @@ export function PosCart({
   petPlans,
   customerPerks,
   onCartDiscount,
+  onPoints,
   onCharges,
   onNote,
   onSyncOnline,
@@ -273,6 +275,8 @@ export function PosCart({
   onCartDiscount: (
     discount: { mode: PosDiscountMode; value: string } | null,
   ) => void;
+  /** Loyalti B2 — points to spend; 0 stops. Absent: no "Pakai poin" row. */
+  onPoints?: (points: number) => void;
   onCharges: (charges: PosTransaction["otherCharges"]) => void;
   onHold: () => void;
   onCheckout: () => void;
@@ -408,6 +412,7 @@ export function PosCart({
         onPick={onPickCustomer}
         onClear={onClearCustomer}
         perks={customerPerks}
+        pointsBalance={offline ? null : (cart?.loyalty?.balance ?? null)}
       />
 
       {/*
@@ -742,6 +747,33 @@ export function PosCart({
                   : `−${formatMoney(totals.cartDiscount)}`}
               </dd>
             </div>
+
+            {/*
+              PAKAI POIN (Loyalti B2) — after every other discount, so it sits
+              under Diskon keranjang. Only when the server says the program
+              runs for this customer, and never offline (the balance cannot be
+              checked without a connection).
+            */}
+            {onPoints && !offline && (cart?.loyalty || cart?.pointsRedeemed) && (
+              <div className="flex items-center justify-between">
+                <dt className="flex items-center gap-1 text-muted">
+                  Pakai poin
+                  {cart?.loyalty && (
+                    <PosPointsPopover
+                      info={cart.loyalty}
+                      value={cart.pointsRedeemed ?? null}
+                      disabled={busy}
+                      onApply={onPoints}
+                    />
+                  )}
+                </dt>
+                <dd className="tabular-nums text-success">
+                  {isPositive(totals.pointsDiscount ?? "0")
+                    ? `−${formatMoney(totals.pointsDiscount ?? "0")}`
+                    : "—"}
+                </dd>
+              </div>
+            )}
 
             {totals.otherCharges !== "0.0000" && (
               <div className="flex justify-between">
