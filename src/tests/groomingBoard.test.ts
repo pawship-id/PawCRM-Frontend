@@ -384,6 +384,27 @@ describe("filters, lens and sort", () => {
     expect(countFilters({ ...DEFAULT_FILTERS, billings: ["paid"] })).toBe(1);
   });
 
+  /* Asal (A5): app bookings apart from the store's; no origin reads as "booking". */
+  it("narrows by asal, reading a booking without origin as a store booking", () => {
+    const mixed = toGroomingRows(
+      [
+        booking({ _id: "app", origin: "app" }),
+        booking({ _id: "pos", origin: "pos_adhoc" }),
+        booking({ _id: "store" }),
+      ],
+      scope,
+    );
+    const keys = (origins: GroomingFilters["origins"]) =>
+      mixed
+        .filter((row) => matchesFilters(row, { ...DEFAULT_FILTERS, origins }))
+        .map((row) => row.key);
+
+    expect(keys(["app"])).toEqual(["app"]);
+    expect(keys(["booking"])).toEqual(["store"]);
+    expect(keys([])).toHaveLength(3);
+    expect(countFilters({ ...DEFAULT_FILTERS, origins: ["app"] })).toBe(1);
+  });
+
   /* A filter stored before the field existed has no `billings` at all. */
   it("treats a stored filter without status faktur as no filter", () => {
     const old = { ...DEFAULT_FILTERS } as Partial<GroomingFilters>;

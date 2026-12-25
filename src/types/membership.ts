@@ -349,6 +349,8 @@ export interface MembershipPlan {
   /** Pengakuan pendapatan — see `PlanAccounting`. */
   accounting?: PlanAccounting;
   benefits: MembershipBenefit[];
+  /** Member level shown in the customer app (A4). Null = no tier. */
+  tier?: MembershipTier | null;
   createdAt: string | null;
   updatedAt: string | null;
   deletedAt: string | null;
@@ -357,6 +359,22 @@ export interface MembershipPlan {
    * (paused and unpaid count). Absent on detail/create/update.
    */
   activeMembers?: number;
+}
+
+/**
+ * A member level (LITE, EXPLORER, …). `code` is the uppercased name and is what
+ * groups plans: "LITE" and "LITE RENEW" both carry `{ code: "LITE" }`. A higher
+ * `rank` is a higher tier; every plan of one code shares one rank.
+ */
+export interface MembershipTier {
+  code: string;
+  name: string;
+  rank: number;
+}
+
+/** `GET /membership-plans/tiers` — the tiers the tenant's plans already use. */
+export interface MembershipTierOption extends MembershipTier {
+  plans: { id: string; name: string }[];
 }
 
 /* ────────────────────────────────────────────────────── §3 cards */
@@ -421,6 +439,8 @@ export interface MembershipPlanSnapshot {
   eligibility: Eligibility;
   branchIds?: string[];
   benefits: MembershipBenefit[];
+  /** The tier as sold; null on cards issued before tiers existed (until backfilled). */
+  tier?: MembershipTier | null;
 }
 
 /** Which month (or week) of an anniversary card we are in. Null on calendar cards. */
@@ -675,6 +695,8 @@ export interface CreateMembershipPlanInput {
   renewalOfferDays?: number;
   isActive?: boolean;
   accounting?: Partial<PlanAccounting>;
+  /** `null` = no tier. The server derives `code` from the name. */
+  tier?: { name: string; rank: number } | null;
   /** On PATCH this REPLACES the whole list — send back ids to keep benefits. */
   benefits?: BenefitInput[];
 }

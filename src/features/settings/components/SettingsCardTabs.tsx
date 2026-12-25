@@ -93,6 +93,13 @@ const SYSTEM_CARDS: SettingsCard[] = [
     permission: { feature: "auditLogs", action: "read" },
   },
   {
+    title: "Integrasi",
+    description:
+      "API key untuk sistem lain, mis. app customer Pawship, dan catatan permintaannya.",
+    href: SETTINGS_PATHS.integrasi,
+    permission: { feature: "apiClients", action: "read" },
+  },
+  {
     title: "Shift kasir",
     description:
       "Semua shift kasir per cabang, termasuk yang belum ditutup dari hari sebelumnya.",

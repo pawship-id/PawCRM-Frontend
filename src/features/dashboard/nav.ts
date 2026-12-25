@@ -703,6 +703,7 @@ export const NAV_SECTIONS: NavSection[] = [
           { feature: "users", action: "read" },
           { feature: "roles", action: "read" },
           { feature: "auditLogs", action: "read" },
+          { feature: "apiClients", action: "read" },
         ],
       },
       {

@@ -384,6 +384,22 @@ const ACTION_META: Record<string, ActionMeta> = {
     category: "layanan",
   },
 
+  // Pengaturan › Integrasi (23 Dec 2026).
+  api_client_created: {
+    label: "API key dibuat",
+    tone: "neutral",
+    category: "pengaturan",
+  },
+  pet_update_from_app: {
+    label: "Profil hewan diubah dari app",
+    tone: "warning",
+    category: "layanan",
+  },
+  api_client_revoked: {
+    label: "API key dicabut",
+    tone: "danger",
+    category: "pengaturan",
+  },
   tenant_identity_updated: {
     label: "Identitas usaha diubah",
     tone: "warning",

@@ -664,6 +664,13 @@ export interface TenantSettings {
   groomerApp?: GroomerAppSettings;
 
   /**
+   * Booking from the customer app (A5, 23 December 2026) — Pengaturan ›
+   * Integrasi. A sibling of `grooming` for the reason `groomerApp` is. Absent
+   * until saved once; the server fills 30 and 120. Written whole.
+   */
+  appBooking?: AppBookingSettings;
+
+  /**
    * Pengaturan › Nomor dokumen — what this tenant asked to differ about the
    * shape of its document numbers, keyed by series (23 September 2026).
    *
@@ -3309,8 +3316,11 @@ export type BookingStatus =
  * `invoice_adhoc` is the same idea one document over (PCR-035): a grooming typed
  * straight onto an invoice, for which the invoice raises a booking so the work
  * reaches a day sheet instead of existing only as a line on a bill.
+ *
+ * `app` — the customer booked it in the shop's app, through the integration API
+ * (A5, 23 December 2026). Always born `requested`, with no groomer yet.
  */
-export type BookingOrigin = "booking" | "pos_adhoc" | "invoice_adhoc";
+export type BookingOrigin = "booking" | "pos_adhoc" | "invoice_adhoc" | "app";
 
 /**
  * One move in a booking's life, as the API returns it.
@@ -4564,6 +4574,14 @@ export interface CommissionOutstanding {
  * row says the first when the second is true.
  */
 /** The two switches behind the groomer app. Both default OFF. */
+/** Booking from the customer app — see `TenantSettings.appBooking`. */
+export interface AppBookingSettings {
+  /** The start times offered are this many minutes apart (5–120). */
+  slotStepMin: number;
+  /** How far ahead of now a booking for today must start (0–2880). */
+  leadTimeMin: number;
+}
+
 export interface GroomerAppSettings {
   /** The groomer sees their own commission summary in the app. */
   showOwnCommission: boolean;
@@ -5958,6 +5976,11 @@ export interface Pet {
   preferences: PetPreferences;
   /** The medical file — see `PetMedical`. */
   medical: PetMedical;
+  /**
+   * Clothing measurements (23 Dec 2026) — also read and written by the
+   * customer app. Old pets have no key, so it is optional here.
+   */
+  clothingSize?: PetClothingSize;
   photo: MediaAsset | null;
   /** Still in the tenant's care. See the two-axes note above. */
   isActive: boolean;
@@ -6094,6 +6117,19 @@ export interface UpdatePetInput {
   internalNotes?: string | null;
   photo?: MediaAsset | null;
   isActive?: boolean;
+  /** Merged onto the stored one by the server: send only what changed. */
+  clothingSize?: Partial<PetClothingSize>;
+}
+
+/** The clothing sizes the shop sells — mirrors CLOTHING_SIZES on the backend. */
+export const CLOTHING_SIZES = ["XS", "S", "M", "L", "XL", "2L", "3L", "4L", "5L", "6L", "7L"] as const;
+export type ClothingSize = (typeof CLOTHING_SIZES)[number];
+
+export interface PetClothingSize {
+  chestCm: number | null;
+  neckCm: number | null;
+  backCm: number | null;
+  usualSize: ClothingSize | null;
 }
 
 /**
