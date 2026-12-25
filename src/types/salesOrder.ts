@@ -5,6 +5,8 @@
  * Money and quantities are decimal STRINGS, as everywhere in this API.
  */
 
+import type { InvoicePrintHeader } from "./api";
+
 export type SalesOrderStatus = "open" | "completed" | "cancelled";
 
 export const SALES_ORDER_STATUS_LABEL: Record<SalesOrderStatus, string> = {
@@ -136,6 +138,8 @@ export interface SalesOrderCashDocument {
 
 export interface SalesOrderDetail extends SalesOrder {
   cashDocuments: SalesOrderCashDocument[];
+  /** The branch's faktur header settings, for Cetak Pesanan. Absent: older API. */
+  printHeader?: InvoicePrintHeader;
   invoice?: {
     _id: string;
     invoiceNumber: string;

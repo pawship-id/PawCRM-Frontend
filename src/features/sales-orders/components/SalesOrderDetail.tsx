@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Ban, FileText, Pencil, Wallet } from "lucide-react";
+import { ArrowLeft, Ban, FileText, Pencil, Printer, Wallet } from "lucide-react";
 
 import { Alert, Card, JournalLink, Spinner } from "@/components";
 import { Button } from "@/components/ui/button";
@@ -153,6 +153,13 @@ export function SalesOrderDetail({ orderId }: { orderId: string }) {
           >
             <ArrowLeft className="size-4" />
             Kembali
+          </Button>
+          {/* Cetak Pesanan — a page, like Cetak Faktur; any status prints. */}
+          <Button variant="secondary" size="sm" asChild>
+            <Link href={`${ORDERS_HREF}/${order._id}/print`}>
+              <Printer className="size-4" />
+              Cetak
+            </Link>
           </Button>
           {open && can("salesOrders", "update") ? (
             <>
