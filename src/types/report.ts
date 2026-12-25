@@ -267,7 +267,11 @@ export interface SalesItemReportRow {
   sku: string | null;
   unit: string | null;
   categoryName: string | null;
+  /** Which documents the row sums — faktur, or open pesanan (25 Des 2026). */
+  source: SalesItemSource;
   invoiceCount: number;
+  /** Open pesanan holding it; 0 on a faktur row. */
+  orderCount: number;
   lineCount: number;
   /** Every distinct receipt method across the faktur that sold it. */
   paymentMethods: string[];
@@ -290,6 +294,9 @@ export interface SalesItemReport {
   rows: SalesItemReportRow[];
 }
 
+/** `invoice` = faktur; `order` = pesanan yang belum jadi faktur. */
+export type SalesItemSource = "invoice" | "order";
+
 export interface SalesItemReportQuery {
   dateFrom: string;
   dateTo: string;
@@ -297,6 +304,8 @@ export interface SalesItemReportQuery {
   warehouseIds?: string[];
   /** Omitted = all three. */
   kinds?: SalesItemReportRow["kind"][];
+  /** Omitted = faktur only. */
+  sources?: SalesItemSource[];
 }
 
 /**

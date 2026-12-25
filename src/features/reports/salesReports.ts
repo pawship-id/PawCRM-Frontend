@@ -6,6 +6,7 @@ import type {
   SalesInvoiceReportLine,
   SalesInvoiceReportRow,
   SalesItemReportRow,
+  SalesItemSource,
 } from "@/types/report";
 
 import type {
@@ -319,11 +320,29 @@ const KIND_LABEL: Record<Kind, string> = {
 
 const ALL_KINDS = Object.keys(KIND_LABEL) as Kind[];
 
+/*
+  SUMBER DATA (25 Des 2026, on request: "pilih data faktur & pesanan, atau
+  salah satunya"). Pesanan = open orders only — a completed one is already in
+  the file through its faktur, so both together never count a sale twice.
+*/
+const ITEM_SOURCE_LABEL: Record<SalesItemSource, string> = {
+  invoice: "Faktur",
+  order: "Pesanan",
+};
+
+const ALL_SOURCES = Object.keys(ITEM_SOURCE_LABEL) as SalesItemSource[];
+
 /**
  * In the order a sales sheet is read: what it is, then how much moved, then
  * what it brought in. Largest net first — the server's order.
  */
 const ITEM_COLUMNS: SalesReportColumn<SalesItemReportRow>[] = [
+  {
+    header: "Sumber",
+    value: (r) => ITEM_SOURCE_LABEL[r.source] ?? "Faktur",
+    about:
+      "Faktur, atau Pesanan yang belum jadi faktur (produk yang sama bisa muncul di dua baris)",
+  },
   {
     header: "Tipe",
     value: (r) => KIND_LABEL[r.kind],
@@ -348,6 +367,12 @@ const ITEM_COLUMNS: SalesReportColumn<SalesItemReportRow>[] = [
     value: (r) => r.invoiceCount,
     type: "number",
     about: "Berapa faktur yang memuatnya",
+  },
+  {
+    header: "Jumlah pesanan",
+    value: (r) => r.orderCount,
+    type: "number",
+    about: "Berapa pesanan (belum jadi faktur) yang memuatnya",
   },
   {
     header: "Qty terjual",
@@ -445,8 +470,28 @@ export const salesItemReport: SalesReportDefinition<SalesItemReportRow, Kind> =
           ? "Semua tipe"
           : values.map((v) => KIND_LABEL[v]).join(", "),
     },
-    fetch: async (scope, kinds) =>
-      (await reportService.salesItems({ ...scope, kinds })).rows,
+    extraChoice: {
+      label: "Sumber data",
+      options: ALL_SOURCES.map((value) => ({
+        value,
+        label: ITEM_SOURCE_LABEL[value],
+      })),
+      defaults: ALL_SOURCES,
+      summary: (values) =>
+        values.length === ALL_SOURCES.length
+          ? "Faktur & pesanan"
+          : values
+              .map((v) => ITEM_SOURCE_LABEL[v as SalesItemSource] ?? v)
+              .join(", "),
+    },
+    fetch: async (scope, kinds, sources) =>
+      (
+        await reportService.salesItems({
+          ...scope,
+          kinds,
+          sources: sources as SalesItemSource[],
+        })
+      ).rows,
   };
 
 /* ---------------------------- Penjualan per invoice, rincian barang */

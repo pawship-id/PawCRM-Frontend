@@ -102,6 +102,7 @@ export const reportService = {
         branchIds: query.branchIds,
         warehouseIds: query.warehouseIds,
         kinds: query.kinds,
+        sources: query.sources,
       },
       timeoutMs: 60_000,
     }),

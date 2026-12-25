@@ -120,7 +120,21 @@ export interface SalesReportDefinition<Row, Choice extends string> {
     defaults: Choice[];
     summary: (values: Choice[]) => string;
   };
-  fetch: (scope: SalesReportScope, choices: Choice[]) => Promise<Row[]>;
+  /**
+   * A second filter of the same kind, for the one report that needs two —
+   * Penjualan per produk's Sumber data (faktur / pesanan, 25 Des 2026).
+   */
+  extraChoice?: {
+    label: string;
+    options: { value: string; label: string }[];
+    defaults: string[];
+    summary: (values: string[]) => string;
+  };
+  fetch: (
+    scope: SalesReportScope,
+    choices: Choice[],
+    extraChoices: string[],
+  ) => Promise<Row[]>;
 }
 
 /** The Cabang and Gudang a report's dialog offers. */
@@ -200,6 +214,9 @@ export function SalesReportDialog<Row, Choice extends string>({
   const [choices, setChoices] = useState<Choice[]>(
     report.choice?.defaults ?? [],
   );
+  const [extraChoices, setExtraChoices] = useState<string[]>(
+    report.extraChoice?.defaults ?? [],
+  );
   // Opens on Bulan ini — the period a sales report is most often asked for.
   const [range, setRange] = useState(() => {
     const month = presets()[2];
@@ -256,7 +273,8 @@ export function SalesReportDialog<Row, Choice extends string>({
   const ready =
     (!hasPeriod || Boolean(range.from && range.to)) &&
     (!atOneDate || Boolean(asOf)) &&
-    (!report.choice || choices.length > 0);
+    (!report.choice || choices.length > 0) &&
+    (!report.extraChoice || extraChoices.length > 0);
 
   async function download() {
     if (!ready) return;
@@ -271,6 +289,7 @@ export function SalesReportDialog<Row, Choice extends string>({
           warehouseIds,
         },
         choices,
+        extraChoices,
       );
       await exportToXlsx(
         report.columns,
@@ -376,6 +395,20 @@ export function SalesReportDialog<Row, Choice extends string>({
                 formatValue={report.choice.summary}
                 onApply={setChoices}
                 onReset={() => setChoices(report.choice?.defaults ?? [])}
+              />
+            )}
+            {report.extraChoice && (
+              <FilterMultiSelect
+                layout="field"
+                label={report.extraChoice.label}
+                className="sm:col-span-2"
+                values={extraChoices}
+                options={report.extraChoice.options}
+                formatValue={report.extraChoice.summary}
+                onApply={setExtraChoices}
+                onReset={() =>
+                  setExtraChoices(report.extraChoice?.defaults ?? [])
+                }
               />
             )}
           </div>
