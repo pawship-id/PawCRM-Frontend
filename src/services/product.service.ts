@@ -5,6 +5,7 @@ import type {
   CreateProductInput,
   LowStockSort,
   NegativeStockResult,
+  UnbatchedStockResult,
   NegativeStockSort,
   Product,
   ProductListQuery,
@@ -165,6 +166,25 @@ export const productService = {
     } = {},
   ) =>
     apiClient.get<NegativeStockResult>("/products/negative-stock", {
+      query: { ...query },
+    }),
+
+  /**
+   * GET /products/unbatched-stock — "Stok tanpa batch" (26 Des 2026): shelves
+   * of products with expiry whose unbatched balance is not zero, each with the
+   * lots "Pindahkan ke batch" may use. `productId` narrows to one product.
+   */
+  unbatchedStock: (
+    query: {
+      page?: number;
+      limit?: number;
+      warehouseId?: string;
+      warehouseIds?: string[];
+      branchIds?: string[];
+      productId?: string;
+    } = {},
+  ) =>
+    apiClient.get<UnbatchedStockResult>("/products/unbatched-stock", {
       query: { ...query },
     }),
 

@@ -29,6 +29,7 @@ import type { SkuCounts } from "../hooks/useSkuCounts";
 import type { WarehouseValue } from "../hooks/useStockValuation";
 import { useLowStockAlert } from "../hooks/useLowStockAlert";
 import { useNegativeStockAlert } from "../hooks/useNegativeStockAlert";
+import { useUnbatchedStock } from "../hooks/useUnbatchedStock";
 import {
   IDLE_DAY_OPTIONS,
   TOP_SELLER_DAYS,
@@ -134,6 +135,11 @@ export function InventoryHub() {
     mayReadProducts,
     warehouseIds,
     branchIds,
+  );
+  /* "Stok tanpa batch" (26 Des 2026, BO) — always shown, like Stok minus. */
+  const unbatched = useUnbatchedStock(
+    { limit: 5, warehouseIds, branchIds },
+    mayReadProducts,
   );
   const expiring = useExpiringAlert(mayReadBatches, warehouseIds, branchIds);
   const movement = useProductMovement(
@@ -427,6 +433,55 @@ export function InventoryHub() {
               ))}
             </AlertSection>
           )}
+
+          {/* ALWAYS ON SCREEN, empty state included (26 Des 2026, on request),
+              so the place is known before the day it matters. */}
+          <AlertSection
+            title="Stok tanpa batch"
+            tone="warning"
+            total={unbatched.total}
+            shown={unbatched.items.length}
+            loading={unbatched.loading}
+            error={unbatched.error}
+            allowed={mayReadProducts}
+            note={
+              <>
+                Produk ber-expired yang tercatat keluar tanpa batch, misalnya
+                terjual saat semua batch 0 lalu transaksinya di-void. Total
+                stok bisa benar, tapi stok per batch salah — bereskan lewat
+                Pindahkan ke batch.
+              </>
+            }
+            empty={`Tidak ada stok tanpa batch${scope}.`}
+            moreLabel="baris lain juga tanpa batch"
+            seeAll={{
+              href: "/dashboard/inventory/unbatched-stock",
+              label: "Lihat semua stok tanpa batch",
+            }}
+          >
+            {unbatched.items.map((row) => (
+              <li
+                key={`${row.productId}-${row.warehouseId}`}
+                className="flex items-center gap-3 px-5 py-3"
+              >
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/dashboard/inventory/products/${row.productId}`}
+                    className="truncate text-sm font-medium hover:text-primary-hover"
+                  >
+                    {row.name}
+                  </Link>
+                  <p className="truncate tabular-nums text-xs text-muted">
+                    <SkuText value={row.sku} fallback="—" />
+                    {row.warehouseName && ` · ${row.warehouseName}`}
+                  </p>
+                </div>
+                <p className="tabular-nums text-sm font-semibold">
+                  {formatQty(row.qty)} {row.unit ?? ""}
+                </p>
+              </li>
+            ))}
+          </AlertSection>
 
           {/*
         ONE LIST PER ROW, full width (29 September 2026, on request). They used

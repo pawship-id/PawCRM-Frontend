@@ -42,7 +42,7 @@ import {
   newIdempotencyKey,
 } from "../utils/idempotency";
 import { stockEntryService } from "@/services/stockEntry.service";
-import type { Product } from "@/types/inventory";
+import type { Product, UnbatchedStockRow } from "@/types/inventory";
 import {
   formatQty,
   isDecimal,
@@ -54,6 +54,8 @@ import { useStockCardLookups } from "../hooks/useStockCardLookups";
 import { useBranchScope, warehousesForBranch } from "../hooks/useBranchScope";
 import { useLiveStock } from "../hooks/useLiveStock";
 import { useWarehouseBatches } from "../hooks/useWarehouseBatches";
+import { useUnbatchedStock } from "../hooks/useUnbatchedStock";
+import { SettleUnbatchedDialog } from "./SettleUnbatchedDialog";
 import { qtyAtWarehouse } from "../utils/ledger";
 import { AdjustmentAddProductsDialog } from "./AdjustmentAddProductsDialog";
 import { StockEntryKindHint } from "./StockEntryKindHint";
@@ -207,6 +209,23 @@ export function StockAdjustmentForm() {
   const lineProductIds = lines.map((line) => line.productId);
   const liveStock = useLiveStock(lineProductIds);
   const lots = useWarehouseBatches(warehouseId, lineProductIds);
+
+  /**
+   * STOK TANPA BATCH OF THE PRODUCTS ON THIS FORM (26 Des 2026, BO). An
+   * adjustment of a product with expiry always names a lot, so a balance left
+   * with no lot (a sale while every lot was at zero) cannot be corrected by a
+   * line here — it is MOVED to a lot instead, from the notice above the rows.
+   */
+  const unbatchedAll = useUnbatchedStock(
+    { warehouseId, limit: 100 },
+    warehouseId !== "" &&
+      lines.some((line) => productById.get(line.productId)?.hasExpiry === true),
+  );
+  const unbatchedHere = unbatchedAll.items.filter((row) =>
+    lines.some((line) => line.productId === row.productId),
+  );
+  const [movingUnbatched, setMovingUnbatched] =
+    useState<UnbatchedStockRow | null>(null);
 
   const scope = useBranchScope();
   /**
@@ -519,6 +538,7 @@ export function StockAdjustmentForm() {
   const anyLotTracked = lines.some(
     (line) => productById.get(line.productId)?.hasExpiry === true,
   );
+
   /**
    * A lot needs two more columns: its code and its date. They arrive together
    * and leave together — a lot is only a lot when both halves are there.
@@ -719,6 +739,54 @@ export function StockAdjustmentForm() {
           ) : (
             <div className="flex flex-col gap-4">
               {lots.error && <Alert variant="error">{lots.error}</Alert>}
+
+              {unbatchedHere.length > 0 && (
+                <Alert variant="warning">
+                  <div className="flex flex-col gap-2">
+                    <p>
+                      Ada stok tercatat <strong>tanpa batch</strong> di gudang
+                      ini. Stok itu tidak bisa disesuaikan per batch —
+                      pindahkan dulu ke batchnya (tanpa jurnal, total stok
+                      tidak berubah).
+                    </p>
+                    <ul className="flex flex-col gap-1.5">
+                      {unbatchedHere.map((row) => (
+                        <li
+                          key={row.productId}
+                          className="flex flex-wrap items-center gap-2"
+                        >
+                          <span className="text-sm">
+                            {row.name}:{" "}
+                            <strong className="tabular-nums">
+                              {formatQty(row.qty)}
+                              {row.unit ? ` ${row.unit}` : ""}
+                            </strong>{" "}
+                            tanpa batch
+                          </span>
+                          <UIButton
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setMovingUnbatched(row)}
+                          >
+                            Pindahkan ke batch
+                          </UIButton>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </Alert>
+              )}
+              {movingUnbatched && (
+                <SettleUnbatchedDialog
+                  row={movingUnbatched}
+                  onClose={() => setMovingUnbatched(null)}
+                  onSaved={() => {
+                    unbatchedAll.refetch();
+                    lots.refetch();
+                  }}
+                />
+              )}
 
               <div className="overflow-x-auto">
                 <Table>

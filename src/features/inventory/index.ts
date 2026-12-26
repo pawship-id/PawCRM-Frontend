@@ -58,6 +58,8 @@ export { StockEntryDetail } from "./components/StockEntryDetail";
  * number no stock entry has.
  */
 export { NegativeStockScreen } from "./components/NegativeStockScreen";
+export { UnbatchedStockScreen } from "./components/UnbatchedStockScreen";
+export { SettleUnbatchedDialog } from "./components/SettleUnbatchedDialog";
 export { StockTransfersScreen } from "./components/StockTransfersScreen";
 /**
  * One transfer, read — what moved, from which lot, whether it has arrived, and at

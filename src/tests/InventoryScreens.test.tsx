@@ -239,6 +239,10 @@ beforeEach(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any);
   mockedProducts.negativeStock.mockResolvedValue(negativePage([]));
+  mockedProducts.unbatchedStock.mockResolvedValue({
+    items: [],
+    pagination: { page: 1, limit: 5, total: 0, totalPages: 0 },
+  });
   mockedBatches.expiring.mockResolvedValue(expiringPage([lot()]));
   mockedTenant.me.mockResolvedValue(tenantWith());
 });
