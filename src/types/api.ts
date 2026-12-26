@@ -7464,6 +7464,14 @@ export interface PurchaseInvoiceItem {
    * the next receipt made from the invoice may pick.
    */
   remainingQty?: string;
+  /**
+   * Of `remainingQty`, what an OPEN (pending/partial) receipt already expects
+   * (26 December 2026). It arrives on that receipt, so a new receipt made from
+   * the invoice may pick only `remainingQty − heldQty`.
+   */
+  heldQty?: string;
+  /** The open receipts holding `heldQty`, by number. */
+  heldBy?: string[];
   /** Where the line stands across every receipt of the invoice. */
   receiveStatus?: InvoiceLineReceiveStatus;
   /**

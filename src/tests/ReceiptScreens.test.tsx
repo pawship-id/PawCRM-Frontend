@@ -1592,6 +1592,7 @@ describe("filing a delivery, then receiving it", () => {
 
   // A delivery filed before 16 October 2026 can still be pending; nothing on
   // the page receives it any more, and nothing can go back before it arrived.
+  // It CAN be closed (26 December 2026) — see below.
   it("offers nothing to receive on a pending delivery, and no return", async () => {
     asMock(goodsReceiptService.getById).mockResolvedValue(pendingDetail());
 
@@ -1603,10 +1604,44 @@ describe("filing a delivery, then receiving it", () => {
       screen.queryByRole("link", { name: "Update penerimaan" }),
     ).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Tutup penerimaan" }),
-    ).toBeNull();
-    expect(
       screen.queryByRole("link", { name: /Buat retur dari penerimaan ini/ }),
+    ).toBeNull();
+  });
+
+  /*
+    A DELIVERY STILL WAITING CAN BE CLOSED (26 December 2026): GR-261012-004
+    waited for salmon that had arrived on another receipt of its invoice, and
+    nothing on the page could put it to rest.
+  */
+  it("closes a pending delivery after a confirm, then reloads it", async () => {
+    asMock(goodsReceiptService.getById).mockResolvedValue(pendingDetail());
+    asMock(goodsReceiptService.close).mockResolvedValue(
+      detail({ status: "closed" }),
+    );
+    const user = userEvent.setup();
+
+    renderWithAuth(<ReceiptDetail receiptId={RECEIPT_ID} />);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Tutup penerimaan" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Tutup penerimaan" }),
+    );
+
+    expect(goodsReceiptService.close).toHaveBeenCalledWith(RECEIPT_ID);
+    await waitFor(() =>
+      expect(goodsReceiptService.getById).toHaveBeenCalledTimes(2),
+    );
+  });
+
+  it("does not offer closing a delivery received in full", async () => {
+    renderWithAuth(<ReceiptDetail receiptId={RECEIPT_ID} />);
+
+    await screen.findAllByText("GR-260806-001");
+    expect(
+      screen.queryByRole("button", { name: "Tutup penerimaan" }),
     ).toBeNull();
   });
 
@@ -2215,6 +2250,50 @@ describe("ReceiptForm — from a supplier invoice", () => {
       `/dashboard/purchasing/payables/${INVOICE_ID}`,
     );
     expect(screen.queryByRole("button", { name: /Simpan penerimaan/ })).toBeNull();
+  });
+
+  // Goods an open receipt still waits for are received THERE, never on a new
+  // receipt (26 December 2026) — FB-2026-10-0022's salmon arrived twice.
+  it("sends the clerk to the pending receipt that still waits for every line", async () => {
+    renderFromInvoice(
+      manualInvoice({
+        goodsReceiptId: "gr7",
+        items: [
+          invoiceItem({
+            receivedQty: "0.0000",
+            remainingQty: "10.0000",
+            heldQty: "10.0000",
+            heldBy: ["GR-261012-004"],
+          }),
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByText(/masih menunggu di penerimaan GR-261012-004/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Simpan penerimaan/ })).toBeNull();
+  });
+
+  it("opens the form for what no open receipt holds, naming the one that does", async () => {
+    renderFromInvoice(
+      manualInvoice({
+        goodsReceiptId: "gr7",
+        items: [
+          invoiceItem({
+            receivedQty: "0.0000",
+            remainingQty: "10.0000",
+            heldQty: "6.0000",
+            heldBy: ["GR-261012-004"],
+          }),
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /Simpan penerimaan/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/GR-261012-004/)).toBeInTheDocument();
   });
 
   it("says when the invoice does not exist", async () => {

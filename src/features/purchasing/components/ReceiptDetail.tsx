@@ -2,8 +2,9 @@
 
 import { SkuText } from "@/components/SkuText";
 import Link from "next/link";
+import { useState } from "react";
 
-import { Alert, Card, Spinner } from "@/components";
+import { Alert, Card, ConfirmDialog, Spinner } from "@/components";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -16,6 +17,9 @@ import {
 import { cn } from "@/lib/utils";
 import { formatMoney, formatQty, sumDecimals, toMinor } from "@/utils/decimal";
 import { Can } from "@/features/permissions";
+import { swalToast } from "@/lib/swal";
+import { ApiError } from "@/services/api-error";
+import { goodsReceiptService } from "@/services/goodsReceipt.service";
 import { ExpiryBadge } from "@/features/inventory/components/ExpiryBadge";
 import type { GoodsReceiptDetail as Receipt } from "@/types/api";
 
@@ -29,9 +33,7 @@ import {
 import { PURCHASING_CRUMBS } from "../crumbs";
 import { PageHeading } from "./PageHeading";
 import { PurchaseActivityCard } from "./PurchaseActivityCard";
-import {
-  ReceiptStatusBadge,
-} from "./ReceiptStatusBadge";
+import { ReceiptStatusBadge } from "./ReceiptStatusBadge";
 import { SupplierTypeBadge } from "./SupplierTypeBadge";
 
 function formatDate(iso: string): string {
@@ -99,14 +101,22 @@ export function ReceiptDetail({ receiptId }: { receiptId: string }) {
     );
   }
 
-  return <ReceiptBody receipt={receipt} />;
+  return <ReceiptBody receipt={receipt} onChanged={refetch} />;
 }
 
 /**
  * Split from the guard clauses above so the hooks that decorate a LOADED receipt
  * — its lots, its returns — are not called conditionally.
  */
-function ReceiptBody({ receipt }: { receipt: Receipt }) {
+function ReceiptBody({
+  receipt,
+  onChanged,
+}: {
+  receipt: Receipt;
+  onChanged: () => void;
+}) {
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [closing, setClosing] = useState(false);
 
   const status = receipt.status;
   const consignment = receipt.purchaseType === "konsinyasi";
@@ -133,10 +143,33 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
   ]);
 
   const fromInvoice = receipt.origin === "invoice";
+  /*
+    A DELIVERY STILL WAITING CAN BE CLOSED (26 December 2026): the rest is
+    not coming — or, like GR-261012-004, it already came on another receipt
+    of the same invoice. The server leaves that invoice alone and bills one
+    down only for goods that never arrived anywhere.
+  */
+  const closable = status === "pending" || status === "partial";
+
+  async function closeReceipt() {
+    setClosing(true);
+    try {
+      await goodsReceiptService.close(receipt._id);
+      swalToast(`Penerimaan ${receipt.receiptNumber} ditutup.`);
+      setConfirmClose(false);
+      onChanged();
+    } catch (err) {
+      swalToast(
+        err instanceof ApiError ? err.fullMessage : "Gagal menutup penerimaan.",
+        "error",
+        6000,
+      );
+    } finally {
+      setClosing(false);
+    }
+  }
   // Every receipt is final (16 October 2026, BO): no Sisa, no per-line status.
   const totalSpan = 7;
-
-
 
   return (
     <div className="flex flex-col gap-6">
@@ -151,19 +184,32 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
         title={receipt.receiptNumber}
         aside={<ReceiptStatusBadge status={status} />}
         actions={
-          /* Consignment has nothing to return AGAINST, and nothing can go
-             back before something arrived. */
-          !consignment &&
-          anyReceived && (
-            <Can feature="purchaseReturns" action="create">
-              <Button variant="secondary" asChild>
-                <Link
-                  href={`/dashboard/purchasing/returns/new?receipt=${receipt._id}`}
-                >
-                  Buat retur dari penerimaan ini
-                </Link>
-              </Button>
-            </Can>
+          (closable || (!consignment && anyReceived)) && (
+            <>
+              {closable && (
+                <Can feature="goodsReceipts" action="create">
+                  <Button
+                    variant="secondary"
+                    onClick={() => setConfirmClose(true)}
+                  >
+                    Tutup penerimaan
+                  </Button>
+                </Can>
+              )}
+              {/* Consignment has nothing to return AGAINST, and nothing can go
+                back before something arrived. */}
+              {!consignment && anyReceived && (
+                <Can feature="purchaseReturns" action="create">
+                  <Button variant="secondary" asChild>
+                    <Link
+                      href={`/dashboard/purchasing/returns/new?receipt=${receipt._id}`}
+                    >
+                      Buat retur dari penerimaan ini
+                    </Link>
+                  </Button>
+                </Can>
+              )}
+            </>
           )
         }
       >
@@ -224,16 +270,34 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
         </Alert>
       )}
 
+      {confirmClose && (
+        <ConfirmDialog
+          title={`Tutup penerimaan ${receipt.receiptNumber}?`}
+          confirmLabel="Tutup penerimaan"
+          busy={closing}
+          onConfirm={closeReceipt}
+          onCancel={() => setConfirmClose(false)}
+        >
+          Barang yang belum datang dibatalkan dan penerimaan dikunci. Stok dan
+          jurnal tidak berubah.
+          {receipt.invoiceId
+            ? " Kalau barangnya sudah diterima di penerimaan lain dari faktur yang sama, fakturnya tetap; kalau belum, tagihan faktur dikurangi sebesar barang yang tidak datang."
+            : ""}
+        </ConfirmDialog>
+      )}
+
       {status === "closed" && (
         <Alert variant="info">
           Penerimaan ditutup
           {receipt.closedAt ? ` pada ${formatDate(receipt.closedAt)}` : ""}
           {receipt.closedByName ? ` oleh ${receipt.closedByName}` : ""} — sisa
           barang yang tidak datang sudah dibatalkan
-          {receipt.invoiceId ? " dan tagihan fakturnya ikut disesuaikan" : ""}.
+          {receipt.invoiceId
+            ? ". Tagihan faktur hanya dikurangi untuk barang yang tidak diterima di penerimaan lain"
+            : ""}
+          .
         </Alert>
       )}
-
 
       {returns.length > 0 && (
         <Alert variant="info">
@@ -262,9 +326,10 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
       {waitingCount > 0 && (
         <Alert variant="info">
           <span className="tabular-nums">{waitingCount}</span> pesanan menunggu
-          barang ini di {receipt.branchName ?? receipt.warehouseName ?? "cabang ini"}.
-          Stok fisik sudah masuk; pesanan bisa dijadikan faktur, dimulai dari
-          yang paling lama.{" "}
+          barang ini di{" "}
+          {receipt.branchName ?? receipt.warehouseName ?? "cabang ini"}. Stok
+          fisik sudah masuk; pesanan bisa dijadikan faktur, dimulai dari yang
+          paling lama.{" "}
           <Link
             href="/dashboard/sales/orders?status=open"
             className="font-semibold underline-offset-2 hover:underline"
@@ -522,7 +587,9 @@ function ReceiptOrderStockCard({
               return (
                 <TableRow key={row.productId}>
                   <TableCell>
-                    <p className="text-sm font-medium">{product?.name ?? "—"}</p>
+                    <p className="text-sm font-medium">
+                      {product?.name ?? "—"}
+                    </p>
                     <p className="text-xs text-muted tabular-nums">
                       <SkuText value={product?.sku ?? null} fallback="—" />
                     </p>
