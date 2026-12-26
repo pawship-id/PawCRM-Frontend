@@ -2,6 +2,7 @@ import { apiClient } from "./api-client";
 import type {
   CreateStockMovementInput,
   PreviewStockMovementInput,
+  SettleUnbatchedInput,
   StockMovement,
   StockMovementListQuery,
   StockMovementPage,
@@ -134,6 +135,14 @@ export const stockMovementService = {
    */
   create: (input: CreateStockMovementInput) =>
     apiClient.post<StockMovement[]>("/stock-movements", input),
+
+  /**
+   * POST /stock-movements/settle-unbatched — "Pindahkan stok tanpa batch ke
+   * batch X" (26 Des 2026, BO). Writes one `batch_settle` pair (no journal,
+   * the shelf total and its value unchanged).
+   */
+  settleUnbatched: (input: SettleUnbatchedInput) =>
+    apiClient.post<StockMovement[]>("/stock-movements/settle-unbatched", input),
 
   /**
    * POST /stock-movements/preview — what `create` would write, without writing.

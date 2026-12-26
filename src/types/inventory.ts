@@ -1517,6 +1517,12 @@ export interface OpnameItem {
    * is counted opens a new lot at submit — dated by `expiryDate`.
    */
   newBatch?: boolean;
+  /**
+   * THE "TANPA BATCH" LINE (26 Des 2026, BO): the unbatched balance of a
+   * product with expiry — e.g. −3 left by a sale while every lot was at zero.
+   * Opened at physical 0 when negative; its difference posts with no lot.
+   */
+  unbatched?: boolean;
   /** The counted lot as a counter recognises it — DETAIL read only. */
   lotCode?: string | null;
   lotSupplierBatchCode?: string | null;
@@ -1692,6 +1698,8 @@ export interface OpnameItemInput {
   /** Which lot the line counts — see `OpnameItem.batchId`. Never both. */
   batchId?: string | null;
   newBatch?: boolean;
+  /** The "Tanpa batch" line — see `OpnameItem.unbatched`. */
+  unbatched?: boolean;
   /**
    * OMITTED means "start from the system quantity" — sent that way for a line
    * just switched to another batch, whose count was typed for the old one.
@@ -2293,6 +2301,56 @@ export interface NegativeStockRow {
    * has to remember to read as a debt is how a report gets misread.
    */
   value: string | null;
+}
+
+/**
+ * One shelf whose UNBATCHED balance is not zero, for a product that keeps its
+ * stock in lots — `GET /products/unbatched-stock` (26 Des 2026, BO). The shelf
+ * total can be right while the lots are not: lot 270713-2 = 3 beside "tanpa
+ * batch" = −3.
+ */
+export interface UnbatchedStockLot {
+  _id: string;
+  batchCode: string;
+  supplierBatchCode: string | null;
+  expiryDate: string | null;
+  qtyRemaining: string | null;
+}
+
+export interface UnbatchedStockRow {
+  productId: string;
+  warehouseId: string;
+  warehouseName: string | null;
+  sku: string | null;
+  name: string;
+  unit: string | null;
+  isActive: boolean;
+  /** The unbatched balance — negative (sold with no lot) or positive (legacy). */
+  qty: string;
+  hppAvg: string;
+  value: string;
+  /** The owned lots of this shelf still holding stock, soonest-expiring first. */
+  lots: UnbatchedStockLot[];
+}
+
+export interface UnbatchedStockResult {
+  items: UnbatchedStockRow[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
+
+/** `POST /stock-movements/settle-unbatched` — "Pindahkan ke batch". */
+export interface SettleUnbatchedInput {
+  warehouseId: string;
+  productId: string;
+  batchId: string;
+  /** Omitted moves the whole unbatched balance. */
+  qty?: string;
+  notes?: string;
 }
 
 /** `GET /products/negative-stock`. */
