@@ -350,7 +350,7 @@ export function PetProfileScreen({ petId }: { petId: string }) {
         )}
         {tab === "info" && hasAppProfileContent(pet.appProfile) && (
           <div className="mt-6">
-            <PetAppProfileCard pet={pet} />
+            <PetAppProfileCard pet={pet} onSaved={setPet} />
           </div>
         )}
 

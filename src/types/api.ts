@@ -5899,12 +5899,11 @@ export interface PetMedication {
 
 /**
  * `nextDueAt` is STORED, not derived — intervals differ by vaccine and by vet.
- * `givenAt` NULLABLE SINCE 27 DEC 2026 (SPEK P4): an owner often knows only
- * the next due date. One of the two is always there.
+ * `givenAt` is REQUIRED (BO, 27 Dec 2026 — "next due only" was refused).
  */
 export interface PetVaccination {
   type: string;
-  givenAt: string | null;
+  givenAt: string;
   nextDueAt: string | null;
 }
 
@@ -5922,6 +5921,9 @@ export interface PetAppProfile {
   note: string | null;
   updatedAt: string | null;
 }
+
+/** PUT /pets/:id/app-profile — the whole profile, without the server's stamp. */
+export type UpdatePetAppProfileInput = Omit<PetAppProfile, "updatedAt">;
 
 export interface PetMedical {
   allergies: PetAllergy[];

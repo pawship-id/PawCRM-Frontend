@@ -121,6 +121,9 @@ export function describe(log: AuditLog): string | null {
   if (log.action === "customer_phone_change_from_app") {
     parts.push(text(meta.customerName), `${String(meta.before ?? "—")} → ${String(meta.after ?? "—")}`);
   }
+  if (log.action === "pet_app_profile_update") {
+    parts.push(meta.source === "staff" ? "oleh staf" : "dari app");
+  }
   if (
     log.action === "pet_app_profile_update" ||
     log.action === "pet_archive_from_app" ||

@@ -4,6 +4,7 @@ import type {
   PetListQuery,
   PetTimeline,
   PetTimelineQuery,
+  UpdatePetAppProfileInput,
   UpdatePetMedicalInput,
   UpdatePetPreferencesInput,
   CreatePetInput,
@@ -89,6 +90,14 @@ export const petService = {
         dateTo: query.dateTo,
       },
     }),
+
+  /**
+   * PUT /pets/:id/app-profile — staff correcting what the owner wrote in the
+   * Pawship app. The WHOLE profile every time (a field left out is emptied).
+   * Same grant as preferences (`pets:update`).
+   */
+  updateAppProfile: (id: string, input: UpdatePetAppProfileInput) =>
+    apiClient.put<Pet>(`/pets/${id}/app-profile`, input),
 
   /** PATCH /pets/:id/preferences — how the shop handles this animal. */
   updatePreferences: (id: string, input: UpdatePetPreferencesInput) =>

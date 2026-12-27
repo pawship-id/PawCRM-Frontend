@@ -397,7 +397,7 @@ const ACTION_META: Record<string, ActionMeta> = {
   },
   // From the Pawship website (27 Dec 2026).
   pet_app_profile_update: {
-    label: "Profil app hewan diubah dari app",
+    label: "Profil app hewan diubah",
     tone: "neutral",
     category: "layanan",
   },
