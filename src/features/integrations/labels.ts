@@ -72,6 +72,25 @@ export const WEBHOOK_EVENTS: { value: WebhookEvent; label: string; description: 
     label: "Membership berubah",
     description: "Kartu terbit, aktif setelah lunas, dijeda, dibatalkan, tanggal/jatah dikoreksi, dipindah.",
   },
+  /* Customer & pet (27 Dec 2026) — so the website re-reads only what changed. */
+  {
+    value: "customer.updated",
+    label: "Data pelanggan berubah",
+    description: "Nama, email, nomor HP, alamat, titik lokasi, atau izin notifikasi.",
+  },
+  {
+    value: "customer.removed",
+    label: "Pelanggan dihapus",
+    description: "Pelanggan dihapus dari Buloo.",
+  },
+  { value: "pet.created", label: "Hewan baru", description: "Hewan baru didaftarkan, dari mana saja." },
+  {
+    value: "pet.updated",
+    label: "Data hewan berubah",
+    description: "Profil, medis, preferensi, foto, profil app, atau slug share.",
+  },
+  { value: "pet.archived", label: "Hewan diarsipkan", description: "Hewan dinonaktifkan (mis. dihapus dari app)." },
+  { value: "pet.unarchived", label: "Hewan diaktifkan lagi", description: "Hewan yang diarsipkan dibuka lagi." },
 ];
 
 export function webhookEventLabel(type: string): string {

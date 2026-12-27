@@ -96,7 +96,18 @@ describe("WebhooksScreen", () => {
 
     expect(mocked.setWebhook).toHaveBeenCalledWith("c1", {
       url: URL_,
-      events: ["booking.status_changed", "booking.rescheduled"],
+      // Every event starts ticked (customer & pet ones included since 27 Dec 2026);
+      // only Membership was unticked.
+      events: [
+        "booking.status_changed",
+        "booking.rescheduled",
+        "customer.updated",
+        "customer.removed",
+        "pet.created",
+        "pet.updated",
+        "pet.archived",
+        "pet.unarchived",
+      ],
       active: true,
     });
     const dialog = await screen.findByRole("dialog", { name: "Secret webhook" });

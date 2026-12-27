@@ -395,6 +395,27 @@ const ACTION_META: Record<string, ActionMeta> = {
     tone: "warning",
     category: "layanan",
   },
+  // From the Pawship website (27 Dec 2026).
+  pet_app_profile_update: {
+    label: "Profil app hewan diubah dari app",
+    tone: "neutral",
+    category: "layanan",
+  },
+  pet_archive_from_app: {
+    label: "Hewan diarsipkan dari app",
+    tone: "warning",
+    category: "layanan",
+  },
+  pet_unarchive_from_app: {
+    label: "Hewan dibuka lagi dari app",
+    tone: "neutral",
+    category: "layanan",
+  },
+  customer_phone_change_from_app: {
+    label: "Nomor WA diubah dari app",
+    tone: "warning",
+    category: "layanan",
+  },
   api_client_revoked: {
     label: "API key dicabut",
     tone: "danger",

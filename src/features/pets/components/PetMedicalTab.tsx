@@ -86,6 +86,21 @@ export function PetMedicalTab({
     event.preventDefault();
     if (saving) return;
 
+    /*
+      A VACCINE NEEDS ONE DATE (27 Dec 2026, SPEK P4) — given OR next due. The
+      owner's app often knows only the next one, so "Diberikan" may stay empty;
+      a row with neither is refused here rather than silently dropped.
+    */
+    const undated = vaccinations.findIndex(
+      (row) => row.type.trim() !== "" && !row.givenAt && !row.nextDueAt,
+    );
+    if (undated !== -1) {
+      setError(
+        `Vaksin "${vaccinations[undated].type.trim()}": isi tanggal diberikan atau tanggal jatuh tempo.`,
+      );
+      return;
+    }
+
     setSaving(true);
     setError(null);
 
@@ -94,9 +109,9 @@ export function PetMedicalTab({
         allergies: allergies.filter((row) => row.name.trim() !== ""),
         conditions: conditions.filter((row) => row.name.trim() !== ""),
         medications: medications.filter((row) => row.name.trim() !== ""),
-        vaccinations: vaccinations.filter(
-          (row) => row.type.trim() !== "" && row.givenAt,
-        ),
+        vaccinations: vaccinations
+          .filter((row) => row.type.trim() !== "" && (row.givenAt || row.nextDueAt))
+          .map((row) => ({ ...row, givenAt: row.givenAt || null, nextDueAt: row.nextDueAt || null })),
         vet: {
           clinicName: clinicName.trim() === "" ? null : clinicName.trim(),
           phone: vetPhone.trim() === "" ? null : vetPhone.trim(),
@@ -345,13 +360,13 @@ export function PetMedicalTab({
 
       <Section
         label="Vaksinasi"
-        hint="Tanggal jatuh tempo disimpan, bukan dihitung — intervalnya beda per vaksin dan per dokter."
+        hint="Isi minimal salah satu tanggal. Jatuh tempo disimpan, bukan dihitung — intervalnya beda per vaksin dan per dokter."
         rows={vaccinations}
         disabled={saving}
         onAdd={() =>
           setVaccinations((prev) => [
             ...prev,
-            { type: "", givenAt: "", nextDueAt: null },
+            { type: "", givenAt: null, nextDueAt: null },
           ])
         }
         onRemove={(index) =>
@@ -386,7 +401,7 @@ export function PetMedicalTab({
                   setVaccinations((prev) =>
                     prev.map((item, i) =>
                       i === index
-                        ? { ...item, givenAt: event.target.value }
+                        ? { ...item, givenAt: event.target.value || null }
                         : item,
                     ),
                   )

@@ -19,6 +19,7 @@ import { PetStatusBadge } from "./PetBadges";
 import { PetMembershipPanel } from "@/features/memberships";
 
 import { PetClothingSizeCard } from "./PetClothingSizeCard";
+import { PetAppProfileCard, hasAppProfileContent } from "./PetAppProfileCard";
 import { PetInfoTab } from "./PetInfoTab";
 import { PetMedicalTab } from "./PetMedicalTab";
 import { PetPreferencesTab } from "./PetPreferencesTab";
@@ -345,6 +346,11 @@ export function PetProfileScreen({ petId }: { petId: string }) {
         {tab === "info" && (
           <div className="mt-6">
             <PetClothingSizeCard pet={pet} onSaved={setPet} />
+          </div>
+        )}
+        {tab === "info" && hasAppProfileContent(pet.appProfile) && (
+          <div className="mt-6">
+            <PetAppProfileCard pet={pet} />
           </div>
         )}
 
