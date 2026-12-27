@@ -334,6 +334,8 @@ export const PERMISSION_CATALOG = {
   // The audit trail is read-only (mirrors the backend catalog): records are
   // system-appended and never edited or deleted, so `read` is the only action.
   auditLogs: ["read"],
+  /** API keys for the customer app (Pengaturan › Integrasi, 23 Dec 2026). */
+  apiClients: ["read", "manage"],
   /**
    * The Laporan module. Each report opens with its own grant OR the data grant
    * it used to need — see the backend catalog.

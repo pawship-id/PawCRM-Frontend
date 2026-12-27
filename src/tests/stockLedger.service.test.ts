@@ -89,11 +89,11 @@ describe("stockMovementService", () => {
     expect(get).toHaveBeenCalledWith("/stock-movements/m1");
   });
 
-  it("exposes exactly one write — the ledger is append-only", () => {
-    // `create` posts an adjustment or a transfer, which is the whole write
-    // surface the API offers a client. An `update` or a `remove` appearing here
-    // later is a design change, not a convenience: a wrong movement is corrected
-    // by posting a reversing one, which `create` already covers. `preview` is a
+  it("exposes only appending writes — the ledger is append-only", () => {
+    // `create` posts an adjustment or a transfer; `settleUnbatched` (26 Des
+    // 2026) appends a batch_settle pair. Both ADD rows. An `update` or a
+    // `remove` appearing here later is a design change, not a convenience: a
+    // wrong movement is corrected by posting a reversing one. `preview` is a
     // POST that writes nothing.
     expect(Object.keys(stockMovementService).sort()).toEqual([
       "create",
@@ -101,8 +101,28 @@ describe("stockMovementService", () => {
       "getById",
       "list",
       "preview",
+      "settleUnbatched",
       "summary",
     ]);
+  });
+
+  it("settleUnbatched posts the move to its own endpoint", async () => {
+    const post = jest.spyOn(apiClient, "post").mockResolvedValue([] as never);
+
+    await stockMovementService.settleUnbatched({
+      warehouseId: "w1",
+      productId: "p1",
+      batchId: "b1",
+      qty: "3",
+    });
+
+    expect(post).toHaveBeenCalledWith("/stock-movements/settle-unbatched", {
+      warehouseId: "w1",
+      productId: "p1",
+      batchId: "b1",
+      qty: "3",
+    });
+    post.mockRestore();
   });
 
   it("preview posts the same payload as create, and cannot carry a retry token", async () => {

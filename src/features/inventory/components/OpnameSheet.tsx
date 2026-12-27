@@ -145,6 +145,7 @@ function batchText(item: OpnameItem): string | null {
       .filter(Boolean)
       .join(" · ");
   }
+  if (item.unbatched) return "Tanpa batch";
   if (item.newBatch) {
     return item.postedBatchCode
       ? `Batch baru · ${item.postedBatchCode}`
@@ -254,6 +255,7 @@ export function OpnameSheet({ opnameId }: { opnameId: string }) {
         !item.productHasExpiry ||
         item.batchId ||
         item.newBatch ||
+        item.unbatched ||
         item.countedAt !== null
       ) {
         return;
@@ -335,6 +337,7 @@ export function OpnameSheet({ opnameId }: { opnameId: string }) {
     (item) =>
       item.productHasExpiry &&
       !item.batchId &&
+      !item.unbatched &&
       (toMinor(item.diffQty) ?? 0n) > 0n &&
       !item.expiryDate,
   );
@@ -344,7 +347,8 @@ export function OpnameSheet({ opnameId }: { opnameId: string }) {
    * carry one. The API refuses to finish the sheet until each picks a batch.
    */
   const unbatched = items.filter(
-    (item) => item.productHasExpiry && !item.batchId && !item.newBatch,
+    (item) =>
+      item.productHasExpiry && !item.batchId && !item.newBatch && !item.unbatched,
   );
 
   /** The Batch column appears once any line is of a product that expires. */
@@ -749,13 +753,17 @@ export function OpnameSheet({ opnameId }: { opnameId: string }) {
           <tbody>
             {items.map((item, index) => (
               <SheetRow
-                key={`${item.productId}-${item.batchId ?? (item.newBatch ? "new" : "whole")}-${index}`}
+                key={`${item.productId}-${item.batchId ?? (item.newBatch ? "new" : item.unbatched ? "unbatched" : "whole")}-${index}`}
                 item={item}
                 index={index}
                 readOnly={done || locked}
                 showBatch={showBatch}
                 batchOptions={
-                  showBatch && item.productHasExpiry && !done && !locked
+                  showBatch &&
+                  item.productHasExpiry &&
+                  !item.unbatched &&
+                  !done &&
+                  !locked
                     ? batchOptions(index)
                     : null
                 }
@@ -1083,7 +1091,10 @@ function SheetRow({
    * date when the sheet is submitted, and the supplier's is optional.
    */
   const needsLot =
-    Boolean(item.productHasExpiry) && !item.batchId && diffMinor > 0n;
+    Boolean(item.productHasExpiry) &&
+    !item.batchId &&
+    !item.unbatched &&
+    diffMinor > 0n;
   const lotMissing = needsLot && !item.expiryDate;
   // Empty for an old draft's whole-product line: it must still pick one.
   const batchValue = item.batchId ?? (item.newBatch ? NEW_BATCH : "");
@@ -1134,6 +1145,17 @@ function SheetRow({
                   />
                 </div>
               )
+            ) : item.unbatched ? (
+              <div className="flex flex-col gap-0.5">
+                <span className="w-fit rounded-full bg-tint-warning px-2 py-0.5 text-xs font-medium text-warning">
+                  Tanpa batch
+                </span>
+                {/* What the line is for, said where it is read. */}
+                <span className="max-w-56 text-xs text-muted">
+                  Stok tercatat tanpa batch. Isi 0 kalau semua barang sudah
+                  dihitung di baris batch.
+                </span>
+              </div>
             ) : (
               <span className="text-xs text-muted">
                 {batchText(item) ?? "—"}

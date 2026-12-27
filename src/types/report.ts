@@ -866,7 +866,7 @@ export interface BookingRecapRow {
   petName: string | null;
   serviceName: string | null;
   location: "in_store" | "in_home" | null;
-  origin: "booking" | "pos_adhoc" | "invoice_adhoc" | null;
+  origin: "booking" | "pos_adhoc" | "invoice_adhoc" | "app" | null;
   tripLeg: TripLeg | null;
   status: BookingStatus;
   staffNames: string;

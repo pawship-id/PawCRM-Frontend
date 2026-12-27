@@ -52,6 +52,7 @@ import type {
   CreateGoodsReceiptInput,
   GoodsReceiptDetail,
   PurchaseInvoiceDetail,
+  PurchaseInvoiceItem,
   PurchaseType,
 } from "@/types/api";
 import type { Product } from "@/types/inventory";
@@ -130,6 +131,20 @@ function today(): string {
 /** A decimal string, or zero when it is not one — for comparisons only. */
 function minorOf(value: string): bigint {
   return isDecimal(value.trim()) ? (toMinor(value.trim()) ?? 0n) : 0n;
+}
+
+/**
+ * What a NEW receipt may still pick of one invoice line: still to come, less
+ * what an open receipt already waits for (26 December 2026) — those goods
+ * arrive on that receipt, and taking them here put them on the shelf twice.
+ */
+function pickableMinor(line: PurchaseInvoiceItem): bigint {
+  const remaining =
+    line.remainingQty !== undefined
+      ? minorOf(line.remainingQty)
+      : minorOf(line.qty) - minorOf(line.cancelledQty ?? "0");
+  const left = remaining - minorOf(line.heldQty ?? "0");
+  return left > 0n ? left : 0n;
 }
 
 /**
@@ -613,17 +628,13 @@ function ReceiptFormBody({
    * How much of each invoice line is still to come — billed, less cancelled,
    * less what every earlier receipt of the invoice received. The server says
    * it (`remainingQty`) and checks it again on save; this lets the form cap a
-   * row before the request is sent.
+   * row before the request is sent. What an open receipt still waits for
+   * (`heldQty`) arrives there, not here (26 December 2026).
    */
   const invoiceCapacity = useMemo(() => {
     const capacity = new Map<string, bigint>();
     for (const line of sourceInvoice?.items ?? []) {
-      capacity.set(
-        line.invoiceItemId,
-        line.remainingQty !== undefined
-          ? minorOf(line.remainingQty)
-          : minorOf(line.qty) - minorOf(line.cancelledQty ?? "0"),
-      );
+      capacity.set(line.invoiceItemId, pickableMinor(line));
     }
     return capacity;
   }, [sourceInvoice]);
@@ -2176,15 +2187,23 @@ function InvoiceReceiptLoader({ invoiceId }: { invoiceId: string }) {
   if (error || !invoice || !source) {
     return <Alert variant="error">{error ?? "Gagal memuat faktur."}</Alert>;
   }
-  // Nothing left to come: every line arrived on earlier receipts.
-  if (
-    invoice.items.every(
-      (line) => line.remainingQty !== undefined && minorOf(line.remainingQty) <= 0n,
-    )
-  ) {
+  // Receipts still waiting for some of this invoice's goods (26 December
+  // 2026): those goods are received there, never on a new receipt.
+  const waitingOn = [
+    ...new Set(
+      invoice.items.flatMap((line) =>
+        minorOf(line.heldQty ?? "0") > 0n ? (line.heldBy ?? []) : [],
+      ),
+    ),
+  ];
+
+  // Nothing left to pick: every line arrived, or waits on an open receipt.
+  if (invoice.items.every((line) => pickableMinor(line) <= 0n)) {
     return (
       <Alert variant="info">
-        Semua barang di faktur {invoice.invoiceNumber} sudah diterima.{" "}
+        {waitingOn.length > 0
+          ? `Sisa barang di faktur ${invoice.invoiceNumber} masih menunggu di penerimaan ${waitingOn.join(", ")}. Terima dari penerimaan itu, atau tutup penerimaannya kalau barangnya tidak datang.`
+          : `Semua barang di faktur ${invoice.invoiceNumber} sudah diterima.`}{" "}
         <Link
           href={`/dashboard/purchasing/payables/${invoice._id}`}
           className="font-semibold underline"
@@ -2195,5 +2214,16 @@ function InvoiceReceiptLoader({ invoiceId }: { invoiceId: string }) {
     );
   }
 
-  return <ReceiptFormBody source={source} />;
+  return (
+    <>
+      {waitingOn.length > 0 && (
+        <Alert variant="info" className="mb-4">
+          Sebagian barang faktur ini masih menunggu di penerimaan{" "}
+          {waitingOn.join(", ")}, jadi tidak ditawarkan di sini. Terima dari
+          penerimaan itu supaya barangnya tidak tercatat dua kali.
+        </Alert>
+      )}
+      <ReceiptFormBody source={source} />
+    </>
+  );
 }

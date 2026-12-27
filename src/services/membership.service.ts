@@ -18,6 +18,7 @@ import type {
   MembershipReport,
   MembershipSummary,
   MembershipSummaryQuery,
+  MembershipTierOption,
   MoveRedemptionInput,
   PauseMembershipInput,
   PetMembership,
@@ -64,6 +65,9 @@ export const membershipService = {
         limit: query.limit ? Math.min(query.limit, MAX_PAGE_LIMIT) : undefined,
       },
     }),
+
+  /** The tiers already on the tenant's plans — the plan form's Tier picker. */
+  listTiers: () => apiClient.get<MembershipTierOption[]>("/membership-plans/tiers"),
 
   getPlan: (id: string) => apiClient.get<MembershipPlan>(`/membership-plans/${id}`),
 

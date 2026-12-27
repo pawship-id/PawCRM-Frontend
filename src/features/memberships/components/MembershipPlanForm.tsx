@@ -69,14 +69,15 @@ import { BenefitEditor } from "./BenefitEditor";
 import { FieldBlock, SelectBlock } from "./FormBits";
 import { PlanAccountingCard, useTenantRecognition } from "./PlanAccountingCard";
 import { PlanPreview } from "./PlanPreview";
+import { PlanTierCard } from "./PlanTierCard";
 import { VariantPriceTable } from "./VariantPriceTable";
 
 /**
  * Add or edit a membership package — the V1 builder (BO prototype `paketForm`).
  *
- * FOUR CARDS ON THE LEFT, A STICKY PREVIEW ON THE RIGHT (stacked under the form
+ * CARDS ON THE LEFT, A STICKY PREVIEW ON THE RIGHT (stacked under the form
  * on a phone): Info paket · Siapa yang bisa beli dan pakai · Benefit ·
- * Tampilan publik. The preview is the point of the layout — it says back, as
+ * Pengakuan pendapatan · Tier member · Tampilan publik. The preview is the point of the layout — it says back, as
  * a buyer will read it, what the fields add up to.
  *
  * ONE FORM FOR BOTH ACTIONS. `plan` present means edit; the API's PATCH takes
@@ -490,6 +491,14 @@ export function MembershipPlanForm({ plan }: { plan?: MembershipPlan }) {
             draft={draft}
             onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
             disabled={submitting}
+          />
+
+          {/* ───────────────────────────────────────── Tier member */}
+          <PlanTierCard
+            draft={draft}
+            planId={plan?.id}
+            onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
+            errors={fieldErrors}
           />
 
           {/* ───────────────────────────────────── Tampilan publik */}

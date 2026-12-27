@@ -240,6 +240,7 @@ export function useOpnameSheet(opnameId: string): UseOpnameSheetResult {
         productId: item.productId,
         ...(item.batchId ? { batchId: item.batchId } : {}),
         ...(item.newBatch ? { newBatch: true } : {}),
+        ...(item.unbatched ? { unbatched: true } : {}),
         // Left out for a line just switched to another batch — see SheetLine.
         ...(item.resetQty ? {} : { physicalQty: item.physicalQty }),
         counted: item.countedAt !== null,

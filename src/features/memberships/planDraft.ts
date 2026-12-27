@@ -115,6 +115,9 @@ export interface PlanDraft {
   recognition: RecognitionMode | null;
   method: RecognitionMethod | null;
   revenueSubAccountId: string;
+  /** Tier (A4). Empty name = no tier. Rank as typed, 1–99. */
+  tierName: string;
+  tierRank: string;
   benefits: BenefitDraft[];
 }
 
@@ -316,6 +319,8 @@ export function planToDraft(plan?: MembershipPlan | null): PlanDraft {
       recognition: null,
       method: null,
       revenueSubAccountId: "",
+      tierName: "",
+      tierRank: "",
       benefits: [newBenefitDraft()],
     };
   }
@@ -346,6 +351,8 @@ export function planToDraft(plan?: MembershipPlan | null): PlanDraft {
     recognition: plan.accounting?.recognition ?? null,
     method: plan.accounting?.method ?? null,
     revenueSubAccountId: plan.accounting?.revenueSubAccountId ?? "",
+    tierName: plan.tier?.name ?? "",
+    tierRank: plan.tier ? String(plan.tier.rank) : "",
     benefits: (plan.benefits ?? []).map(benefitToDraft),
   };
 }
@@ -470,6 +477,7 @@ export function draftToPayload(
       method: recognition === "deferred" ? draft.method : null,
       revenueSubAccountId: draft.revenueSubAccountId || null,
     },
+    tier: draftTier(draft),
     benefits: draft.benefits.map(draftToBenefitInput),
   };
 
@@ -477,6 +485,16 @@ export function draftToPayload(
   if (code || !editing) payload.code = code;
 
   return payload;
+}
+
+/** Highest tier rank the API accepts (`TIER_RANK_MAX`). */
+export const TIER_RANK_MAX = 99;
+
+/** The tier as the API takes it — null when no name is filled in. */
+export function draftTier(draft: Pick<PlanDraft, "tierName" | "tierRank">) {
+  const name = draft.tierName.trim();
+  if (!name) return null;
+  return { name, rank: positiveInt(draft.tierRank) ?? 0 };
 }
 
 /* ────────────────────────────────────────────────────────── client checks */
@@ -503,6 +521,11 @@ export function planBlockedReason(draft: PlanDraft): string | null {
     }
   } else if (normalizeMoney(draft.price) === "") {
     return "Isi harga paketnya.";
+  }
+
+  const tier = draftTier(draft);
+  if (tier && (tier.rank < 1 || tier.rank > TIER_RANK_MAX)) {
+    return `Isi peringkat tier (1–${TIER_RANK_MAX}).`;
   }
 
   for (const [index, benefit] of draft.benefits.entries()) {

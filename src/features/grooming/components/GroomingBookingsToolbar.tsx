@@ -14,6 +14,7 @@ import { BILLING_BADGES, bookingStatusLabel, type BillingState } from "@/feature
 import { bookingService } from "@/services/booking.service";
 import type {
   BookingLocation,
+  BookingOrigin,
   BookingStatus,
   GroomerAvailability,
   Service,
@@ -74,6 +75,14 @@ const LOCATIONS: { value: BookingLocation; label: string }[] = [
   { value: "in_home", label: "Di rumah" },
 ];
 
+/** ASAL (A5) — "App" is what customers booked themselves in the shop's app. */
+const ORIGINS: { value: BookingOrigin; label: string }[] = [
+  { value: "booking", label: "Booking toko" },
+  { value: "app", label: "App pelanggan" },
+  { value: "pos_adhoc", label: "Kasir" },
+  { value: "invoice_adhoc", label: "Faktur" },
+];
+
 const LEGS: { value: TripLeg; label: string }[] = [
   { value: "pickup", label: "Jemput" },
   { value: "delivery", label: "Antar" },
@@ -90,7 +99,8 @@ export type BookingsToolbarKind = "grooming" | "antar-jemput";
 /**
  * Search, and one Filter button.
  *
- * A PANEL OF FIVE MULTI-SELECTS (Status faktur joined 4 December 2026). Every field waits for Terapkan, so composing
+ * A PANEL OF SIX MULTI-SELECTS (Status faktur joined 4 December 2026, Asal 23
+ * December 2026). Every field waits for Terapkan, so composing
  * "Sinta, di rumah, In Progress" does not redraw the table three times on the
  * way.
  *
@@ -258,6 +268,14 @@ export function GroomingBookingsToolbar({
             onChange={(locations) => patch({ locations })}
           />
         )}
+        <FilterCheckMenu
+          label="Asal"
+          allLabel="Semua asal"
+          unit="asal"
+          options={ORIGINS}
+          selected={draft.origins ?? []}
+          onChange={(origins) => patch({ origins })}
+        />
       </FilterPanel>
     </FilterBar>
   );

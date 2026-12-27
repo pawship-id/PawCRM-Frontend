@@ -16,6 +16,8 @@ interface UseWarehouseBatchesResult {
   byProduct: Map<string, ProductBatch[]>;
   loading: boolean;
   error: string | null;
+  /** Re-reads the lots of the form's own products (e.g. after a move). */
+  refetch: () => void;
 }
 
 /**
@@ -192,5 +194,6 @@ export function useWarehouseBatches(
     byProduct: warehouseId === "" ? EMPTY : byProduct,
     loading,
     error,
+    refetch: () => refresh(live.current),
   };
 }
