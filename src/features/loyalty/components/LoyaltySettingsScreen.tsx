@@ -73,8 +73,8 @@ export function LoyaltySettingsScreen() {
       )}
 
       <Alert variant="info">
-        Poin belanja masuk saat transaksi lunas (kasir dan faktur), dan pelanggan bisa pakai poin di kasir. Pakai poin di
-        Faktur penjualan menyusul.
+        Poin belanja masuk saat transaksi lunas (kasir dan faktur), dan pelanggan bisa pakai poin di kasir maupun di
+        Faktur penjualan.
       </Alert>
 
       <Card title="Program loyalti" description="Saklar utama. Saat mati, pelanggan tidak dapat atau memakai poin di mana pun. Saldo yang sudah ada tetap tersimpan.">

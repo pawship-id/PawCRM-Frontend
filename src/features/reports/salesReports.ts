@@ -176,6 +176,13 @@ const INVOICE_COLUMNS: SalesReportColumn<SalesInvoiceReportRow>[] = [
     about: "Diskon di level faktur (kasir dan faktur manual)",
   },
   {
+    header: "Potongan poin",
+    value: (r) => num(r.pointsDiscount ?? "0"),
+    type: "number",
+    width: 14,
+    about: "Potongan dari poin loyalti yang dipakai pelanggan (kasir dan faktur manual)",
+  },
+  {
     header: "Diskon lainnya",
     value: (r) => num(r.otherDiscount),
     type: "number",
@@ -869,6 +876,19 @@ const POS_COLUMNS: SalesReportColumn<PosSalesReportRow>[] = [
     width: 16,
     about:
       "Uang masuk dari pesanan (stok kurang). Masuk laci dan kolom metode bayar, tapi bukan penjualan",
+  },
+  {
+    header: "Transaksi pakai poin",
+    value: (r) => r.pointsDiscountCount ?? 0,
+    type: "number",
+    about: "Jumlah transaksi di shift ini yang memakai poin loyalti",
+  },
+  {
+    header: "Potongan poin",
+    value: (r) => num(r.pointsDiscount ?? "0"),
+    type: "number",
+    width: 16,
+    about: "Nilai poin loyalti yang dipakai. Sudah terpotong dari penjualan kotor (informasi saja)",
   },
   {
     header: "Tunai",

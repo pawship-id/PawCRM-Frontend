@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Bookmark, House, PawPrint, Plus, ShoppingCart } from "lucide-react";
 
-import { Alert, InfoTooltip, Spinner } from "@/components";
+import { Alert, InfoTooltip, PointsPopover, Spinner } from "@/components";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -39,7 +39,6 @@ import { PosCartLine } from "./PosCartLine";
 import { PosLineDialog } from "./PosLineDialog";
 import { PosCustomerSection } from "./PosCustomerSection";
 import { PosDiscountPopover } from "./PosDiscountPopover";
-import { PosPointsPopover } from "./PosPointsPopover";
 import { PosNoteEditor } from "./PosNoteEditor";
 import { PosOtherChargesEditor } from "./PosOtherChargesEditor";
 import { PosVisitFeeLine } from "./PosVisitFeeLine";
@@ -759,7 +758,7 @@ export function PosCart({
                 <dt className="flex items-center gap-1 text-muted">
                   Pakai poin
                   {cart?.loyalty && (
-                    <PosPointsPopover
+                    <PointsPopover
                       info={cart.loyalty}
                       value={cart.pointsRedeemed ?? null}
                       disabled={busy}

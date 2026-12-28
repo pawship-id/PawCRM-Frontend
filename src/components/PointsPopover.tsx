@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Coins } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,16 @@ const WHOLE = /^\d+$/;
 const formatPoints = (value: number) => value.toLocaleString("id-ID");
 
 /**
- * PAKAI POIN (Loyalti B2) — the points this basket spends, taken off after
- * every other discount. The server owns the rule (saldo, maksimal % tagihan,
- * minimal poin) and re-caps the figure on every write; this panel shows the
- * limit so the cashier is not refused for a number the screen already knew.
+ * PAKAI POIN (Loyalti B2) — the points a bill spends, taken off after every
+ * other discount. The server owns the rule (saldo, maksimal % tagihan, minimal
+ * poin) and re-caps the figure on every write; this panel shows the limit so
+ * nobody is refused for a number the screen already knew.
+ *
+ * Promoted out of `features/pos` (28 December 2026) when Faktur baru and Ubah
+ * faktur needed the same control — one panel, so the till and the faktur
+ * cannot drift apart on what "maks." means.
  */
-export function PosPointsPopover({
+export function PointsPopover({
   info,
   value,
   onApply,
@@ -29,6 +33,7 @@ export function PosPointsPopover({
   onApply: (points: number) => void;
   disabled?: boolean;
 }) {
+  const inputId = useId();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(value ? String(value.points) : "");
 
@@ -67,7 +72,7 @@ export function PosPointsPopover({
       <PopoverContent align="end" collisionPadding={12} className="w-72 p-0">
         <div className="space-y-3 p-3.5">
           <div className="space-y-0.5">
-            <Label htmlFor="pos-points" className="text-sm font-semibold text-foreground">
+            <Label htmlFor={inputId} className="text-sm font-semibold text-foreground">
               Pakai poin
             </Label>
             <p className="text-xs text-muted">
@@ -78,7 +83,7 @@ export function PosPointsPopover({
           </div>
 
           <Input
-            id="pos-points"
+            id={inputId}
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
             onKeyDown={(event) => {

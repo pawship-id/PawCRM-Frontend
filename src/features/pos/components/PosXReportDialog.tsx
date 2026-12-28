@@ -140,6 +140,20 @@ export function PosXReportDialog({
                   </dd>
                 </div>
               )}
+              {/*
+                POIN DIPAKAI (Loyalti B2) — already off the sales above, like
+                any discount; named so the points' cost can be read per shift.
+              */}
+              {report.pointsDiscount && isPositive(report.pointsDiscount.total) && (
+                <div className="flex justify-between">
+                  <dt className="text-muted">
+                    Poin dipakai ({report.pointsDiscount.count})
+                  </dt>
+                  <dd className="tabular-nums text-foreground">
+                    {formatMoney(report.pointsDiscount.total)}
+                  </dd>
+                </div>
+              )}
             </dl>
 
             <div>

@@ -28,6 +28,7 @@ import type {
 
 import { invoiceBookingShareOf, invoiceBookingShares } from "../bookingDiscount";
 import { variantSummary } from "../variantLine";
+import { isZeroAmount, splitInvoiceDiscount } from "../pointsDiscount";
 
 const ZERO = BigInt(0);
 
@@ -160,6 +161,7 @@ export function InvoiceItemsTable({
   const items = invoice.items ?? [];
   const totals = invoice.totals ?? null;
   const invoiceDiscount = invoice.invoiceDiscount ?? null;
+  const pointsRedeemed = invoice.pointsRedeemed ?? null;
   const bookings = invoice.bookings ?? [];
   /* Till sales only — see the header. Absent on a hand-raised invoice. */
   const charges = invoice.otherCharges ?? [];
@@ -586,7 +588,7 @@ export function InvoiceItemsTable({
             there while the figure is not. The "(10%)" label still needs the typed
             form, so it appears only where there is one.
           */}
-          {totals.invoiceDiscount !== "0.0000" && (
+          {!isZeroAmount(splitInvoiceDiscount(totals).typed) && (
             <div className="flex justify-between gap-4">
               <dt className="text-muted">
                 Diskon faktur
@@ -599,7 +601,25 @@ export function InvoiceItemsTable({
                 )}
               </dt>
               <dd className="tabular-nums font-semibold text-danger">
-                −{formatMoney(totals.invoiceDiscount)}
+                −{formatMoney(splitInvoiceDiscount(totals).typed)}
+              </dd>
+            </div>
+          )}
+
+          {/* PAKAI POIN (Loyalti B2) — its own row, after the typed discount. */}
+          {!isZeroAmount(splitInvoiceDiscount(totals).points) && (
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted">
+                Potongan poin
+                {pointsRedeemed && (
+                  <span className="text-xs tabular-nums">
+                    {" "}
+                    ({pointsRedeemed.points.toLocaleString("id-ID")} poin)
+                  </span>
+                )}
+              </dt>
+              <dd className="tabular-nums font-semibold text-danger">
+                −{formatMoney(splitInvoiceDiscount(totals).points)}
               </dd>
             </div>
           )}

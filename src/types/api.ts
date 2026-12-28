@@ -2056,6 +2056,11 @@ export interface PosXReport {
    * already leaves it out. Absent from an older server.
    */
   orderDeposits?: { count: number; total: string };
+  /**
+   * Pakai poin this shift (Loyalti B2) — already off the sales above like any
+   * discount; shown so the points' cost can be read. Absent from an older server.
+   */
+  pointsDiscount?: { count: number; points: number; total: string };
   totals: {
     takings: string;
     /** Gross sales less every return — the headline figure on a till report. */
@@ -8390,6 +8395,8 @@ export interface CustomerInvoiceDetail extends Omit<
    */
   items: CustomerInvoiceItem[];
   invoiceDiscount: InvoiceDiscount | null;
+  /** Pakai poin (Loyalti B2) on a hand-raised faktur; null when none. */
+  pointsRedeemed?: PosPointsRedeemed | null;
   /**
    * The breakdown behind `total`, stored on a hand-raised invoice and joined from
    * the sale on a till-born one. Null only where neither exists — an invoice
@@ -8836,8 +8843,13 @@ export interface CustomerInvoiceItem {
 export interface CustomerInvoiceTotals {
   subtotal: string;
   itemDiscount: string;
-  /** The basket-level discount. `cartDiscount` at the till, same figure. */
+  /**
+   * The basket-level discount. `cartDiscount` at the till, same figure — the
+   * points spent included; `pointsDiscount` is their part.
+   */
   invoiceDiscount: string;
+  /** Pakai poin's part of `invoiceDiscount` (Loyalti B2). Absent on older bills. */
+  pointsDiscount?: string | null;
   /** The taxable base, after both discounts. */
   dpp: string;
   tax: string;
@@ -8879,6 +8891,8 @@ export interface UpdateCustomerInvoiceInput {
   }>;
   /** Absent keeps the typed discount; null removes it. */
   invoiceDiscount?: TypedDiscountInput | null;
+  /** Pakai poin — absent keeps (re-capped), null or 0 removes. */
+  pointsRedeem?: { points: number } | null;
   /** Absent keeps the stored charges; an array — even empty — replaces them. */
   otherCharges?: PosCharge[];
   dueDate?: string;
@@ -9055,6 +9069,8 @@ export interface CreateCustomerInvoiceInput {
   warehouseId?: string;
   items: CreateInvoiceItemInput[];
   invoiceDiscount?: TypedDiscountInput | null;
+  /** Pakai poin (Loyalti B2) — the points this faktur spends. */
+  pointsRedeem?: { points: number } | null;
   /**
    * Ongkir, packaging — the till's `otherCharges`, same shape. Each amount is
    * positive; added after the discounts and taxed like a line.

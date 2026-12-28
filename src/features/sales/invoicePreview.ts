@@ -63,7 +63,19 @@ export interface InvoicePreview {
   lineTaxes: string[];
   subtotal: string;
   itemDiscount: string;
+  /** The TYPED invoice discount — the points are `pointsDiscount`. */
   invoiceDiscount: string;
+  /**
+   * Pakai poin (Loyalti B2): what the points take off, after the typed
+   * invoice discount and folded into it for the tax, as the server does.
+   * Capped at what the lines can carry.
+   */
+  pointsDiscount: string;
+  /**
+   * The bill BEFORE the points — every other discount off, charges in. What
+   * `maks. … untuk tagihan ini` is measured against (`quote`'s `billMinor`).
+   */
+  billBeforePoints: string;
   /** Σ of the other charges — added after both discounts, inside the taxed base. */
   otherCharges: string;
   /**
@@ -163,9 +175,12 @@ export function previewInvoice(
     priceIncludesTax = true,
     taxRate = 0,
     otherCharges = [],
+    points = null,
   }: {
     priceIncludesTax?: boolean;
     taxRate?: number;
+    /** Pakai poin — the rupiah the points take off (`pointsRedeemed.amount`). */
+    points?: string | null;
     /**
      * Ongkir and the like — ADDED after both discounts and TAXED like a line,
      * the server's step 5. Only the amounts matter here.
@@ -204,7 +219,12 @@ export function previewInvoice(
   // MEASURED AFTER THE LINE DISCOUNTS, which changes the answer: 10% of what is
   // left after a Rp 100.000 line discount is not 10% of the gross.
   const afterItems = subtotal - itemDiscount;
-  const documentDiscount = resolveDiscount(afterItems, invoiceDiscount);
+  const typedDocumentDiscount = resolveDiscount(afterItems, invoiceDiscount);
+  /* Pakai poin — after the typed discount, part of it from here on. */
+  const room = afterItems - typedDocumentDiscount;
+  const askedPoints = points ? parse(points) : ZERO;
+  const pointsDiscount = askedPoints <= ZERO ? ZERO : askedPoints > room ? room : askedPoints;
+  const documentDiscount = typedDocumentDiscount + pointsDiscount;
 
   /*
     OTHER CHARGES ARE ADDED AFTER BOTH DISCOUNTS and are part of the taxed gross —
@@ -266,7 +286,9 @@ export function previewInvoice(
     lineTaxes: lineTaxes.map(toDecimalString),
     subtotal: toDecimalString(subtotal),
     itemDiscount: toDecimalString(itemDiscount),
-    invoiceDiscount: toDecimalString(documentDiscount),
+    invoiceDiscount: toDecimalString(typedDocumentDiscount),
+    pointsDiscount: toDecimalString(pointsDiscount),
+    billBeforePoints: toDecimalString(net + pointsDiscount),
     otherCharges: toDecimalString(chargesTotal),
     taxAdded: toDecimalString(taxAdded),
     grandTotal: toDecimalString(grandTotal),
