@@ -1667,6 +1667,31 @@ export interface CustomerNotifications {
   promo: boolean;
 }
 
+/** `customers.addressDetail` — see the backend's `addressDetailSchema`. */
+export interface CustomerAddressDetail {
+  street: string;
+  district: string | null;
+  city: string | null;
+  province: string | null;
+  postalCode: string | null;
+  /** ISO-3166 alpha-2, `ID` by default. */
+  country: string;
+  recipientName: string | null;
+  recipientPhone: string | null;
+}
+
+/** What a form sends — every part but the street may be blank. */
+export interface CustomerAddressDetailInput {
+  street: string;
+  district?: string | null;
+  city?: string | null;
+  province?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
+  recipientName?: string | null;
+  recipientPhone?: string | null;
+}
+
 export interface Customer {
   _id: string;
   tenantId: string;
@@ -1684,6 +1709,11 @@ export interface Customer {
   email: string | null;
   phone: string | null;
   address: string | null;
+  /**
+   * The address in parts (27 Dec 2026, SPEK C1) — `null`/absent for a customer
+   * with one line only. When written, the server rebuilds `address` from it.
+   */
+  addressDetail?: CustomerAddressDetail | null;
   /** Perorangan or Perusahaan. Every customer has one; it defaults to individual. */
   kind: CustomerKind;
   /**
@@ -1914,6 +1944,8 @@ export interface CreateCustomerInput {
   email?: string | null;
   phone?: string | null;
   address?: string | null;
+  /** `null` clears the parts; when sent, the server rebuilds `address`. */
+  addressDetail?: CustomerAddressDetailInput | null;
   location?: GeoLocationInput | null;
   kind?: CustomerKind;
   customerTypeId?: string | null;
@@ -1938,6 +1970,8 @@ export interface UpdateCustomerInput {
   email?: string | null;
   phone?: string | null;
   address?: string | null;
+  /** `null` clears the parts; when sent, the server rebuilds `address`. */
+  addressDetail?: CustomerAddressDetailInput | null;
   location?: GeoLocationInput | null;
   kind?: CustomerKind;
   customerTypeId?: string | null;
@@ -5863,12 +5897,33 @@ export interface PetMedication {
   since: string | null;
 }
 
-/** `nextDueAt` is STORED, not derived — intervals differ by vaccine and by vet. */
+/**
+ * `nextDueAt` is STORED, not derived — intervals differ by vaccine and by vet.
+ * `givenAt` is REQUIRED (BO, 27 Dec 2026 — "next due only" was refused).
+ */
 export interface PetVaccination {
   type: string;
   givenAt: string;
   nextDueAt: string | null;
 }
+
+/**
+ * What the owner wrote about the pet in the Pawship app (27 Dec 2026, SPEK
+ * P1). Written only by the integration API; staff see it read-only.
+ */
+export interface PetAppProfile {
+  personality: string[];
+  loves: string[];
+  careful: string[];
+  food: { main: string | null; portion: string | null; times: string[]; treats: string | null };
+  walks: string[];
+  medsTime: string | null;
+  note: string | null;
+  updatedAt: string | null;
+}
+
+/** PUT /pets/:id/app-profile — the whole profile, without the server's stamp. */
+export type UpdatePetAppProfileInput = Omit<PetAppProfile, "updatedAt">;
 
 export interface PetMedical {
   allergies: PetAllergy[];
@@ -5982,6 +6037,10 @@ export interface Pet {
    */
   clothingSize?: PetClothingSize;
   photo: MediaAsset | null;
+  /** From the owner's app — null until they save it. Absent on older reads. */
+  appProfile?: PetAppProfile | null;
+  /** The public share link's slug (`pawship.id/<slug>`), when the app made one. */
+  shareSlug?: string | null;
   /** Still in the tenant's care. See the two-axes note above. */
   isActive: boolean;
   /** Soft-delete marker; non-null means deleted (restorable), null means live. */

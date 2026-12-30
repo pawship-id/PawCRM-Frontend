@@ -117,6 +117,21 @@ export function describe(log: AuditLog): string | null {
     if (changed.length) parts.push(`Diubah: ${changed.join(", ")}`);
   }
 
+  /* From the Pawship website (27 Dec 2026). */
+  if (log.action === "customer_phone_change_from_app") {
+    parts.push(text(meta.customerName), `${String(meta.before ?? "—")} → ${String(meta.after ?? "—")}`);
+  }
+  if (log.action === "pet_app_profile_update") {
+    parts.push(meta.source === "staff" ? "oleh staf" : "dari app");
+  }
+  if (
+    log.action === "pet_app_profile_update" ||
+    log.action === "pet_archive_from_app" ||
+    log.action === "pet_unarchive_from_app"
+  ) {
+    parts.push(text(meta.petName));
+  }
+
   if (log.action === "product_bulk_update") {
     parts.push(`${meta.updatedCount ?? 0} produk diperbarui`);
     if (meta.failedCount) parts.push(`${meta.failedCount} gagal`);

@@ -86,6 +86,20 @@ export function PetMedicalTab({
     event.preventDefault();
     if (saving) return;
 
+    /*
+      "DIBERIKAN" IS REQUIRED (BO, 27 Dec 2026). A row with a vaccine name and
+      no given date is refused here, naming it, rather than silently dropped.
+    */
+    const undated = vaccinations.findIndex(
+      (row) => row.type.trim() !== "" && !row.givenAt,
+    );
+    if (undated !== -1) {
+      setError(
+        `Vaksin "${vaccinations[undated].type.trim()}": isi tanggal diberikan dulu.`,
+      );
+      return;
+    }
+
     setSaving(true);
     setError(null);
 
@@ -94,9 +108,9 @@ export function PetMedicalTab({
         allergies: allergies.filter((row) => row.name.trim() !== ""),
         conditions: conditions.filter((row) => row.name.trim() !== ""),
         medications: medications.filter((row) => row.name.trim() !== ""),
-        vaccinations: vaccinations.filter(
-          (row) => row.type.trim() !== "" && row.givenAt,
-        ),
+        vaccinations: vaccinations
+          .filter((row) => row.type.trim() !== "" && row.givenAt)
+          .map((row) => ({ ...row, nextDueAt: row.nextDueAt || null })),
         vet: {
           clinicName: clinicName.trim() === "" ? null : clinicName.trim(),
           phone: vetPhone.trim() === "" ? null : vetPhone.trim(),
@@ -345,7 +359,7 @@ export function PetMedicalTab({
 
       <Section
         label="Vaksinasi"
-        hint="Tanggal jatuh tempo disimpan, bukan dihitung — intervalnya beda per vaksin dan per dokter."
+        hint="Tanggal diberikan wajib diisi. Jatuh tempo disimpan, bukan dihitung — intervalnya beda per vaksin dan per dokter."
         rows={vaccinations}
         disabled={saving}
         onAdd={() =>

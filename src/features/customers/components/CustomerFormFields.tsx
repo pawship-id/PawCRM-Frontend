@@ -21,6 +21,7 @@ import { customerService } from "@/services/customer.service";
 import type {
   CreateCustomerInput,
   Customer,
+  CustomerAddressDetail,
   CustomerKind,
 } from "@/types/api";
 
@@ -44,6 +45,13 @@ export interface CustomerFormValue {
   phone: string;
   email: string;
   address: string;
+  /**
+   * The address in parts (27 Dec 2026, SPEK C1) — what the Pawship website
+   * ships to. When Jalan is filled the server rebuilds `address` from them.
+   */
+  addressDetail: AddressDetailForm;
+  /** Whether the customer had parts when the form opened — emptying them sends null. */
+  hadAddressDetail: boolean;
   location: LocationFieldsValue;
   taxId: string;
   picName: string;
@@ -57,6 +65,39 @@ export interface CustomerFormValue {
   };
 }
 
+export interface AddressDetailForm {
+  street: string;
+  district: string;
+  city: string;
+  province: string;
+  postalCode: string;
+  recipientName: string;
+  recipientPhone: string;
+}
+
+const EMPTY_ADDRESS_DETAIL: AddressDetailForm = {
+  street: "",
+  district: "",
+  city: "",
+  province: "",
+  postalCode: "",
+  recipientName: "",
+  recipientPhone: "",
+};
+
+function addressDetailToForm(detail: CustomerAddressDetail | null | undefined): AddressDetailForm {
+  if (!detail) return { ...EMPTY_ADDRESS_DETAIL };
+  return {
+    street: detail.street ?? "",
+    district: detail.district ?? "",
+    city: detail.city ?? "",
+    province: detail.province ?? "",
+    postalCode: detail.postalCode ?? "",
+    recipientName: detail.recipientName ?? "",
+    recipientPhone: detail.recipientPhone ?? "",
+  };
+}
+
 /** A blank form — the defaults a new customer is born with. */
 export function emptyCustomerForm(): CustomerFormValue {
   return {
@@ -66,6 +107,8 @@ export function emptyCustomerForm(): CustomerFormValue {
     phone: "",
     email: "",
     address: "",
+    addressDetail: { ...EMPTY_ADDRESS_DETAIL },
+    hadAddressDetail: false,
     location: { lat: "", lng: "" },
     taxId: "",
     picName: "",
@@ -87,6 +130,8 @@ export function customerToForm(customer: Customer): CustomerFormValue {
     phone: customer.phone ?? "",
     email: customer.email ?? "",
     address: customer.address ?? "",
+    addressDetail: addressDetailToForm(customer.addressDetail),
+    hadAddressDetail: Boolean(customer.addressDetail?.street),
     location: toLocationFieldsValue(customer.location),
     taxId: customer.taxId ?? "",
     picName: customer.picName ?? "",
@@ -117,7 +162,29 @@ export function customerFormToPayload(
   const company = value.kind === "company";
   const blankToNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
+  /*
+    THE PARTS: sent when any is filled (the server then rebuilds `address`),
+    `null` when they were emptied on a customer that had them, and left out
+    otherwise — so a staff edit that never touched them changes nothing.
+  */
+  const detail = value.addressDetail;
+  const anyPart = Object.values(detail).some((part) => part.trim() !== "");
+  const addressDetail = anyPart
+    ? {
+        street: detail.street.trim(),
+        district: blankToNull(detail.district),
+        city: blankToNull(detail.city),
+        province: blankToNull(detail.province),
+        postalCode: blankToNull(detail.postalCode),
+        recipientName: blankToNull(detail.recipientName),
+        recipientPhone: blankToNull(detail.recipientPhone),
+      }
+    : value.hadAddressDetail
+      ? null
+      : undefined;
+
   return {
+    ...(addressDetail !== undefined ? { addressDetail } : {}),
     name: value.name.trim(),
     kind: value.kind,
     customerTypeId: value.customerTypeId === "" ? null : value.customerTypeId,
@@ -290,6 +357,13 @@ export function CustomerFormFields({
           />
         </div>
 
+        <AddressDetailFields
+          value={value.addressDetail}
+          onChange={(change) => onChange({ addressDetail: { ...value.addressDetail, ...change } })}
+          errors={errors}
+          disabled={disabled}
+        />
+
         {/* The address's pin — picked from the map, or typed below. */}
         <div className="sm:col-span-2">
           <MapPinButton
@@ -399,5 +473,59 @@ export function CustomerFormFields({
         </CheckRowGroup>
       </div>
     </div>
+  );
+}
+
+const ADDRESS_PARTS: { key: keyof AddressDetailForm; label: string; placeholder?: string; wide?: boolean }[] = [
+  { key: "street", label: "Jalan", placeholder: "mis. Jl. Kertajaya 10", wide: true },
+  { key: "district", label: "Kecamatan" },
+  { key: "city", label: "Kota" },
+  { key: "province", label: "Provinsi" },
+  { key: "postalCode", label: "Kode pos" },
+  { key: "recipientName", label: "Nama penerima", placeholder: "Kalau beda dengan pelanggan" },
+  { key: "recipientPhone", label: "HP penerima", placeholder: "Kalau beda dengan pelanggan" },
+];
+
+/**
+ * ALAMAT LENGKAP (27 Dec 2026, SPEK C1) — the address in parts, for shipping
+ * from the Pawship website. Optional; filling Jalan makes the server rebuild
+ * the one-line Alamat above from these, so the till keeps reading one line.
+ */
+function AddressDetailFields({
+  value,
+  onChange,
+  errors,
+  disabled,
+}: {
+  value: AddressDetailForm;
+  onChange: (change: Partial<AddressDetailForm>) => void;
+  errors: Record<string, string>;
+  disabled?: boolean;
+}) {
+  const anyPart = Object.values(value).some((part) => part.trim() !== "");
+  return (
+    <fieldset className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+      <legend className="mb-1 text-sm font-semibold">Alamat lengkap (pengiriman)</legend>
+      <p className="-mt-2 text-xs text-muted sm:col-span-2">
+        Opsional. Kalau Jalan diisi, Alamat di atas disusun otomatis dari bagian-bagian ini.
+      </p>
+      {ADDRESS_PARTS.map(({ key, label, placeholder, wide }) => (
+        <div key={key} className={wide ? "sm:col-span-2" : undefined}>
+          <TextField
+            label={label}
+            name={`addressDetail-${key}`}
+            placeholder={placeholder ?? "Opsional"}
+            inputMode={key === "postalCode" || key === "recipientPhone" ? "tel" : undefined}
+            value={value[key]}
+            onChange={(event) => onChange({ [key]: event.target.value })}
+            error={
+              errors[`addressDetail.${key}`] ??
+              (key === "street" && anyPart && value.street.trim() === "" ? "Isi jalan dulu." : undefined)
+            }
+            disabled={disabled}
+          />
+        </div>
+      ))}
+    </fieldset>
   );
 }

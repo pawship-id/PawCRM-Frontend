@@ -21,7 +21,16 @@ export interface ApiClient {
   webhook?: ApiClientWebhook | null;
 }
 
-export type WebhookEvent = "booking.status_changed" | "booking.rescheduled" | "membership.changed";
+export type WebhookEvent =
+  | "booking.status_changed"
+  | "booking.rescheduled"
+  | "membership.changed"
+  | "customer.updated"
+  | "customer.removed"
+  | "pet.created"
+  | "pet.updated"
+  | "pet.archived"
+  | "pet.unarchived";
 
 export interface ApiClientWebhook {
   url: string;
