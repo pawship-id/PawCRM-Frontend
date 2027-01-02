@@ -2090,6 +2090,11 @@ export interface PosXReport {
    * already leaves it out. Absent from an older server.
    */
   orderDeposits?: { count: number; total: string };
+  /**
+   * Pakai poin this shift (Loyalti B2) — already off the sales above like any
+   * discount; shown so the points' cost can be read. Absent from an older server.
+   */
+  pointsDiscount?: { count: number; points: number; total: string };
   totals: {
     takings: string;
     /** Gross sales less every return — the headline figure on a till report. */
@@ -2379,7 +2384,10 @@ export interface PosPayment {
 export interface PosTotals {
   subtotal: string;
   itemDiscount: string;
+  /** The basket discount — the points spent included (`pointsDiscount`). */
   cartDiscount: string;
+  /** Loyalti B2 — how much of `cartDiscount` was paid with points. */
+  pointsDiscount?: string;
   otherCharges: string;
   dpp: string;
   tax: string;
@@ -2412,6 +2420,8 @@ export interface PosRunningTotals {
   /** Promo V1 — Σ the lines' `promoDiscount`, when the server sends it. */
   promoDiscount?: string;
   cartDiscount: string;
+  /** Loyalti B2 — "Pakai poin", off the bill after every other discount. */
+  pointsDiscount?: string;
   otherCharges: string;
   /** What is owed BEFORE tax is separated out. Not what a payment must cover. */
   net: string;
@@ -2511,6 +2521,13 @@ export interface PosTransaction {
   } | null;
   items: PosItem[];
   cartDiscount: PosDiscount | null;
+  /** Loyalti B2 — the points this basket spends. */
+  pointsRedeemed?: PosPointsRedeemed | null;
+  /**
+   * Loyalti B2 — the customer's balance and what this bill may take. Absent
+   * when the program is off or there is no customer: the till hides the row.
+   */
+  loyalty?: PosLoyaltyInfo;
   otherCharges: PosCharge[];
   note: string | null;
   payments: PosPayment[];
@@ -2980,6 +2997,8 @@ export interface PosReceipt {
    */
   cashierName: string | null;
   customerName: string | null;
+  /** Loyalti B2 — Poin dipakai · Poin didapat · Saldo poin (saldo hari ini). */
+  loyalty?: { redeemed: number; earned: number; balance: number } | null;
   items: PosReceiptItem[];
   otherCharges: PosCharge[];
   totals: PosTotals | null;
@@ -3296,8 +3315,26 @@ export interface PosItemTripInput {
  * post-item-discount subtotal, so changing one line changes what every other
  * figure means.
  */
+/** Loyalti B2 — points spent on a basket. */
+export interface PosPointsRedeemed {
+  points: number;
+  pointValue: number;
+  /** Rupiah they take off. */
+  amount: string;
+}
+
+/** Loyalti B2 — what the till shows beside the customer. */
+export interface PosLoyaltyInfo {
+  balance: number;
+  maxPoints: number;
+  pointValue: number;
+  minPoints: number;
+}
+
 export interface UpdateCartInput {
   items?: PosItemInput[];
+  /** Loyalti B2 — `{ points }`; 0 or null stops using points. */
+  pointsRedeem?: { points: number } | null;
   cartDiscount?: {
     mode: PosDiscountMode;
     value: string;
@@ -8425,6 +8462,8 @@ export interface CustomerInvoiceDetail extends Omit<
    */
   items: CustomerInvoiceItem[];
   invoiceDiscount: InvoiceDiscount | null;
+  /** Pakai poin (Loyalti B2) on a hand-raised faktur; null when none. */
+  pointsRedeemed?: PosPointsRedeemed | null;
   /**
    * The breakdown behind `total`, stored on a hand-raised invoice and joined from
    * the sale on a till-born one. Null only where neither exists — an invoice
@@ -8871,8 +8910,13 @@ export interface CustomerInvoiceItem {
 export interface CustomerInvoiceTotals {
   subtotal: string;
   itemDiscount: string;
-  /** The basket-level discount. `cartDiscount` at the till, same figure. */
+  /**
+   * The basket-level discount. `cartDiscount` at the till, same figure — the
+   * points spent included; `pointsDiscount` is their part.
+   */
   invoiceDiscount: string;
+  /** Pakai poin's part of `invoiceDiscount` (Loyalti B2). Absent on older bills. */
+  pointsDiscount?: string | null;
   /** The taxable base, after both discounts. */
   dpp: string;
   tax: string;
@@ -8914,6 +8958,8 @@ export interface UpdateCustomerInvoiceInput {
   }>;
   /** Absent keeps the typed discount; null removes it. */
   invoiceDiscount?: TypedDiscountInput | null;
+  /** Pakai poin — absent keeps (re-capped), null or 0 removes. */
+  pointsRedeem?: { points: number } | null;
   /** Absent keeps the stored charges; an array — even empty — replaces them. */
   otherCharges?: PosCharge[];
   dueDate?: string;
@@ -9090,6 +9136,8 @@ export interface CreateCustomerInvoiceInput {
   warehouseId?: string;
   items: CreateInvoiceItemInput[];
   invoiceDiscount?: TypedDiscountInput | null;
+  /** Pakai poin (Loyalti B2) — the points this faktur spends. */
+  pointsRedeem?: { points: number } | null;
   /**
    * Ongkir, packaging — the till's `otherCharges`, same shape. Each amount is
    * positive; added after the discounts and taxed like a line.

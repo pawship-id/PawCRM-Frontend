@@ -97,6 +97,8 @@ import {
   type OwedTrip,
 } from "@/features/booking/visitTrip";
 import { previewInvoice } from "../invoicePreview";
+import { useInvoicePoints, useInvoicePointsCap } from "../hooks/useInvoicePoints";
+import { InvoicePointsRow } from "./InvoicePointsRow";
 import {
   benefitPayloadOf,
   invoiceAutoApply,
@@ -1521,6 +1523,12 @@ export function InvoiceCreateForm() {
     }
   }
 
+  /*
+    PAKAI POIN (Loyalti B2) — the choice here, feeding the preview below; the
+    cap is read against the preview's bill before the points, after it.
+  */
+  const points = useInvoicePoints({ customerId });
+
   const preview = useMemo(
     () =>
       previewInvoice(
@@ -1556,7 +1564,7 @@ export function InvoiceCreateForm() {
         invoiceDiscountValue
           ? { mode: invoiceDiscountMode, value: invoiceDiscountValue }
           : null,
-        { ...lookups.tax, otherCharges: charges },
+        { ...lookups.tax, otherCharges: charges, points: points.amount },
       ),
     // `rowPromos` is rebuilt every render; `rowPromosKey` is its content.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1569,8 +1577,10 @@ export function InvoiceCreateForm() {
       lookups.tax,
       charges,
       rowPromosKey,
+      points.amount,
     ],
   );
+  useInvoicePointsCap(points, preview.billBeforePoints);
 
   /**
    * Whether a TYPED row's own discount control should be dead (1 October 2026,
@@ -2368,6 +2378,7 @@ export function InvoiceCreateForm() {
               },
             }
           : {}),
+        ...(points.value ? { pointsRedeem: { points: points.value.points } } : {}),
         invoiceDate: new Date(invoiceDate).toISOString(),
         termDays: Number(termDays),
         channel,
@@ -3785,6 +3796,14 @@ export function InvoiceCreateForm() {
                   </div>
                 </dd>
               </div>
+
+              <InvoicePointsRow
+                info={points.info}
+                value={points.value}
+                discount={preview.pointsDiscount}
+                disabled={saving}
+                onApply={points.setPoints}
+              />
 
               {/*
                 OTHER CHARGES — ongkir, packaging — one editable row each, under

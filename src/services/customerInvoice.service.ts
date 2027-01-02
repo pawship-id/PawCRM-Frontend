@@ -17,6 +17,7 @@ import type {
   UpdateCustomerInvoiceInput,
   PublicCustomerInvoice,
   PosLots,
+  PosLoyaltyInfo,
 } from "@/types/api";
 
 /**
@@ -189,6 +190,17 @@ export const customerInvoiceService = {
   lots: (productId: string, warehouseId: string) =>
     apiClient.get<PosLots>("/customer-invoices/lots", {
       query: { productId, warehouseId },
+    }),
+
+  /**
+   * GET /customer-invoices/points-info — the customer's points balance and the
+   * most `bill` may take (Loyalti B2), for the Pakai poin row. Null when the
+   * program or Pakai poin is off. `invoiceId` on Ubah faktur, so the points it
+   * already holds count as balance.
+   */
+  pointsInfo: (customerId: string, bill: string, invoiceId?: string) =>
+    apiClient.get<PosLoyaltyInfo | null>("/customer-invoices/points-info", {
+      query: { customerId, bill, ...(invoiceId ? { invoiceId } : {}) },
     }),
 
   /**

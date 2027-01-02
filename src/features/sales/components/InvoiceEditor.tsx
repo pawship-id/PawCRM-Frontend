@@ -68,6 +68,8 @@ import { invoiceBookingShareOf, ownDiscountMinor } from "../bookingDiscount";
 import { useInvoiceLookups } from "../hooks/useInvoiceLookups";
 import { useProductSearch } from "../hooks/useServerSearch";
 import { previewInvoice } from "../invoicePreview";
+import { useInvoicePoints, useInvoicePointsCap } from "../hooks/useInvoicePoints";
+import { InvoicePointsRow } from "./InvoicePointsRow";
 import {
   invoiceAutoApply,
   invoiceBenefitQuoteLines,
@@ -909,6 +911,18 @@ export function InvoiceEditor({
   */
   const needsWarehouse = hasProductLine && !invoice.warehouseId;
 
+  /*
+    PAKAI POIN (Loyalti B2) — as on Faktur baru; what this faktur already
+    spent counts as balance for it. Not on a till faktur: its points are the
+    sale's, and the server refuses that edit anyway.
+  */
+  const points = useInvoicePoints({
+    customerId: invoice.customerId,
+    invoiceId: invoice._id,
+    initial: invoice.pointsRedeemed ?? null,
+    enabled: !invoice.posTransactionId,
+  });
+
   const preview = useMemo(
     () =>
       previewInvoice(
@@ -924,11 +938,12 @@ export function InvoiceEditor({
           ? { mode: invoiceDiscountMode, value: invoiceDiscountValue }
           : null,
         /* The charges as typed count toward the total straight away. */
-        { ...lookups.tax, otherCharges: filledCharges },
+        { ...lookups.tax, otherCharges: filledCharges, points: points.amount },
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `filledCharges` is derived from `charges` every render; `rowPromosKey` is `rowPromos`' content
-    [lines, invoiceDiscountMode, invoiceDiscountValue, lookups.tax, charges, rowPromosKey],
+    [lines, invoiceDiscountMode, invoiceDiscountValue, lookups.tax, charges, rowPromosKey, points.amount],
   );
+  useInvoicePointsCap(points, preview.billBeforePoints);
 
 
 
@@ -1150,6 +1165,10 @@ export function InvoiceEditor({
         : null,
       // Always sent: an empty array is what removes the last charge.
       otherCharges: filledCharges,
+      /* Sent as chosen (already inside the cap the hook last read); not on a till faktur. */
+      ...(invoice.posTransactionId
+        ? {}
+        : { pointsRedeem: points.value ? { points: points.value.points } : null }),
       dueDate: new Date(dueDate).toISOString(),
       ...(needsWarehouse && warehouseId ? { warehouseId } : {}),
     };
@@ -1199,8 +1218,9 @@ export function InvoiceEditor({
         dueDate: new Date(toDateInput(invoice.dueDate)).toISOString(),
         homeTripIds: [],
         otherCharges: initialCharges,
+        points: invoice.pointsRedeemed?.points ?? 0,
       }),
-    [initialLines, invoice.invoiceDiscount, invoice.dueDate, initialCharges],
+    [initialLines, invoice.invoiceDiscount, invoice.dueDate, initialCharges, invoice.pointsRedeemed],
   );
 
   /*
@@ -1539,6 +1559,9 @@ export function InvoiceEditor({
         dueDate: body.dueDate,
         homeTripIds: body.homeTripIds ?? [],
         otherCharges: body.otherCharges ?? [],
+        points: invoice.posTransactionId
+          ? (invoice.pointsRedeemed?.points ?? 0)
+          : (body.pointsRedeem?.points ?? 0),
       }) === untouched
     ) {
       swalToast("Belum ada yang diubah.");
@@ -2162,6 +2185,13 @@ export function InvoiceEditor({
               −{formatMoney(preview.invoiceDiscount)}
             </dd>
           </div>
+          <InvoicePointsRow
+            info={points.info}
+            value={points.value}
+            discount={preview.pointsDiscount}
+            disabled={saving}
+            onApply={points.setPoints}
+          />
           {/*
             BIAYA LAIN — one editable row each, as on Faktur baru. Each row and
             the link keep a `dt` of their own, visually hidden: bare inputs in a

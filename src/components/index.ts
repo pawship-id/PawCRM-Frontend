@@ -18,6 +18,7 @@ export { PageTabs } from "./PageTabs";
 export { StatTile, PendingStatTile } from "./StatTile";
 export { ActionGroup, type ActionRow } from "./ActionGroup";
 export { InfoTooltip } from "./InfoTooltip";
+export { PointsPopover } from "./PointsPopover";
 export { AutoSaveStatus, type AutoSaveState } from "./AutoSaveStatus";
 /** A status card in a lens row — pressed to filter, pressed again to let go. */
 export { LensCard } from "./LensCard";

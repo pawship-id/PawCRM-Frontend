@@ -8,6 +8,7 @@ import {
   PROMOSI_SUMMARY_HREF,
 } from "@/features/memberships/labels";
 import { PROMO_HREF } from "@/features/promos/labels";
+import { LOYALTY_HREF } from "@/features/loyalty/labels";
 import {
   usePermissions,
   visibleTabs,
@@ -45,6 +46,12 @@ export const PROMOSI_TABS: GatedTab[] = [
     href: PROMO_HREF,
     anyOf: [{ feature: "promos" }],
   },
+  /* Loyalti (B1, 25 December 2026) — hidden while the `loyalti` module is off. */
+  {
+    label: "Loyalti",
+    href: LOYALTY_HREF,
+    anyOf: [{ feature: "loyaltyPoints" }, { feature: "loyaltySettings" }],
+  },
 ];
 
 /**
@@ -68,8 +75,8 @@ export function PromosiModuleHeader({
         <div>
           <h1 className="text-2xl font-extrabold text-foreground">Promosi</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            Paket membership, anggotanya, dan promo harga. Semua jatah,
-            potongan member, dan harga coret di kasir dan booking diatur dari
+            Paket membership, anggotanya, promo harga, dan poin loyalti. Semua
+            jatah, potongan member, harga coret, dan poin pelanggan diatur dari
             sini.
           </p>
         </div>
