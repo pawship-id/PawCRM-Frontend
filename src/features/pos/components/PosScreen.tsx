@@ -1041,6 +1041,7 @@ export function PosScreen() {
           petPlans={plansByPet}
           customerPerks={<PosCustomerPerks cards={customerCards} />}
           onCartDiscount={(discount) => void cart.setCartDiscount(discount)}
+          onPoints={offline ? undefined : (points) => void cart.setPoints(points)}
           onCharges={(charges) => void cart.setCharges(charges)}
           onNote={(note) => void cart.setNote(note)}
           // Sharing a basket with other tills needs the server (offline mode).

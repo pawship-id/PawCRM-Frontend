@@ -13,6 +13,7 @@ import type {
 } from "@/types/api";
 
 import { variantSummary } from "../variantLine";
+import { isZeroAmount, splitInvoiceDiscount } from "../pointsDiscount";
 
 /**
  * WHAT THE SHEET READS, and nothing more.
@@ -389,9 +390,14 @@ export function InvoiceSheet({
                 −{formatMoney(totals.itemDiscount)}
               </Line>
             )}
-            {totals.invoiceDiscount !== "0.0000" && (
+            {!isZeroAmount(splitInvoiceDiscount(totals).typed) && (
               <Line label="Diskon faktur">
-                −{formatMoney(totals.invoiceDiscount)}
+                −{formatMoney(splitInvoiceDiscount(totals).typed)}
+              </Line>
+            )}
+            {!isZeroAmount(splitInvoiceDiscount(totals).points) && (
+              <Line label="Potongan poin">
+                −{formatMoney(splitInvoiceDiscount(totals).points)}
               </Line>
             )}
             {/*
@@ -660,9 +666,14 @@ function ThermalSheet({
                 −{formatMoney(totals.itemDiscount)}
               </TRow>
             )}
-            {totals.invoiceDiscount !== "0.0000" && (
+            {!isZeroAmount(splitInvoiceDiscount(totals).typed) && (
               <TRow label="Diskon faktur">
-                −{formatMoney(totals.invoiceDiscount)}
+                −{formatMoney(splitInvoiceDiscount(totals).typed)}
+              </TRow>
+            )}
+            {!isZeroAmount(splitInvoiceDiscount(totals).points) && (
+              <TRow label="Potongan poin">
+                −{formatMoney(splitInvoiceDiscount(totals).points)}
               </TRow>
             )}
             <TRow label="PPN">{formatMoney(totals.tax)}</TRow>

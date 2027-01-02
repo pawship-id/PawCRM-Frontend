@@ -28,6 +28,7 @@ export function PosCustomerSection({
   onPick,
   onClear,
   perks,
+  pointsBalance = null,
 }: {
   customer: PosTransaction["customer"];
   busy?: boolean;
@@ -35,6 +36,8 @@ export function PosCustomerSection({
   onClear: () => void;
   /** The customer's membership chips (Promosi V1) — see `PosCustomerPerks`. */
   perks?: React.ReactNode;
+  /** Loyalti B2 — the customer's points, when the program runs. */
+  pointsBalance?: number | null;
 }) {
   if (!customer) {
     return (
@@ -66,6 +69,11 @@ export function PosCustomerSection({
         {customer.phone && (
           <span className="block truncate text-xs tabular-nums text-muted">
             {customer.phone}
+          </span>
+        )}
+        {pointsBalance !== null && (
+          <span className="mt-1 inline-flex rounded-full bg-tint-info px-2 py-0.5 text-xs font-medium text-info">
+            <span className="tabular-nums">{pointsBalance.toLocaleString("id-ID")}</span>&nbsp;poin
           </span>
         )}
         {perks}

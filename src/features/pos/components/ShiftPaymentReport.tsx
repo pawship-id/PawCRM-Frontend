@@ -228,6 +228,12 @@ export function ShiftPaymentReport({ data }: { data: ShiftReportData }) {
               {formatMoney(report.orderDeposits.total)}
             </Line>
           )}
+          {/* Already off the sales above — information, not another deduction. */}
+          {report.pointsDiscount && isPositive(report.pointsDiscount.total) && (
+            <Line label={`Poin dipakai (${report.pointsDiscount.count})`}>
+              {formatMoney(report.pointsDiscount.total)}
+            </Line>
+          )}
         </dl>
 
         <div>

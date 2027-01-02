@@ -350,14 +350,27 @@ export function ReceiptPreview({
               </>
             );
           })()}
-          {totals.cartDiscount !== "0.0000" && (
-            <div className="flex justify-between gap-2">
-              <dt className={LABEL}>Diskon</dt>
-              <dd className={AMOUNT}>
-                −{formatMoney(totals.cartDiscount)}
-              </dd>
-            </div>
-          )}
+          {(() => {
+            /* Loyalti B2 — the points' share of the basket discount, on its own row. */
+            const points = totals.pointsDiscount ?? "0.0000";
+            const typed = subtractDecimals(totals.cartDiscount, points);
+            return (
+              <>
+                {isPositive(typed) && (
+                  <div className="flex justify-between gap-2">
+                    <dt className={LABEL}>Diskon</dt>
+                    <dd className={AMOUNT}>−{formatMoney(typed)}</dd>
+                  </div>
+                )}
+                {isPositive(points) && (
+                  <div className="flex justify-between gap-2">
+                    <dt className={LABEL}>Potongan poin</dt>
+                    <dd className={AMOUNT}>−{formatMoney(points)}</dd>
+                  </div>
+                )}
+              </>
+            );
+          })()}
           <div className="flex justify-between gap-2">
             <dt className={LABEL}>DPP</dt>
             <dd className={AMOUNT}>{formatMoney(totals.dpp)}</dd>
@@ -419,6 +432,26 @@ export function ReceiptPreview({
         covers a server not yet deployed — every till sale has an invoice since
         Transaksi Keuangan, so the block's presence alone proves nothing.
       */}
+      {/* Loyalti B2 — what this sale did to the customer's points. */}
+      {receipt.loyalty && (
+        <dl className="mt-2 space-y-0.5 border-t border-dashed border-border pt-2 text-xs">
+          {receipt.loyalty.redeemed > 0 && (
+            <div className="flex justify-between gap-2">
+              <dt className={LABEL}>Poin dipakai</dt>
+              <dd className={AMOUNT}>{receipt.loyalty.redeemed.toLocaleString("id-ID")}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-2">
+            <dt className={LABEL}>Poin didapat</dt>
+            <dd className={AMOUNT}>{receipt.loyalty.earned.toLocaleString("id-ID")}</dd>
+          </div>
+          <div className="flex justify-between gap-2 font-semibold">
+            <dt className={LABEL}>Saldo poin</dt>
+            <dd className={AMOUNT}>{receipt.loyalty.balance.toLocaleString("id-ID")}</dd>
+          </div>
+        </dl>
+      )}
+
       {receipt.credit && isPositive(receipt.credit.outstandingAmount) && (
         <dl className="mt-2 space-y-0.5 border-t border-dashed border-border pt-2 text-xs">
           <div className="flex justify-between gap-2 font-semibold">

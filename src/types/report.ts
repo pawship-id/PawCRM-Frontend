@@ -164,7 +164,10 @@ export interface SalesInvoiceReportRow {
   qtyTotal: string | null;
   subtotal: string | null;
   itemDiscount: string | null;
+  /** The typed invoice discount alone (the points are `pointsDiscount`). */
   invoiceDiscount: string | null;
+  /** Pakai poin (Loyalti B2). Optional until the server that sends it is deployed. */
+  pointsDiscount?: string | null;
   /** A marketplace's own discount — nothing writes one yet. */
   otherDiscount: string | null;
   otherCharges: string | null;
@@ -369,6 +372,9 @@ export interface PosSalesReportRow {
    * until the server that sends it is deployed. */
   orderDepositCount?: number;
   orderDeposits?: string;
+  /** Pakai poin this shift (Loyalti B2) — optional until the server sends it. */
+  pointsDiscountCount?: number;
+  pointsDiscount?: string;
   cash: string;
   transfer: string;
   qris: string;

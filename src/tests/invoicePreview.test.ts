@@ -357,3 +357,42 @@ describe("the tax on each line", () => {
     expect(preview.lineTaxes).toEqual(["0.0000"]);
   });
 });
+
+/*
+  PAKAI POIN (Loyalti B2) — the server's `priceInvoice` cases with `pointsMinor`:
+  after the typed invoice discount, folded into it for the tax.
+*/
+describe("Pakai poin", () => {
+  const lines = [
+    { qty: "1", unitPrice: "90000" },
+    { qty: "1", unitPrice: "10000" },
+  ];
+
+  it("takes the points off after the typed invoice discount", () => {
+    const preview = previewInvoice(lines, { mode: "amount", value: "10000" }, { points: "20000" });
+
+    expect(preview.invoiceDiscount).toBe("10000.0000");
+    expect(preview.pointsDiscount).toBe("20000.0000");
+    expect(preview.grandTotal).toBe("70000.0000");
+    // The cap is measured against the bill before the points.
+    expect(preview.billBeforePoints).toBe("90000.0000");
+  });
+
+  it("taxes the points like any discount (PPN 11% exclusive)", () => {
+    const preview = previewInvoice(lines, null, {
+      priceIncludesTax: false,
+      taxRate: 11,
+      points: "10000",
+    });
+
+    expect(preview.taxAdded).toBe("9900.0000");
+    expect(preview.grandTotal).toBe("99900.0000");
+  });
+
+  it("never takes off more than the lines carry", () => {
+    const preview = previewInvoice(lines, null, { points: "250000", otherCharges: [{ amount: "5000" }] });
+
+    expect(preview.pointsDiscount).toBe("100000.0000");
+    expect(preview.grandTotal).toBe("5000.0000");
+  });
+});
